@@ -112,7 +112,7 @@ try{
       $dd=$dt.Substring(0,10);if($dd -ge $from -and $dd -le $to){$out.Add($uid+$TAB+$dt)}
     }
   }
-  $script:users=$null
+  $script:users=$null;$script:uerr='want='+$script:wantUsers+' n='+$nusers
   if($script:wantUsers -and $nusers -gt 0){try{
     $ub=ReadBuffer 9 5;$ul=New-Object Collections.Generic.List[object]
     if($ub.Length -ge 4){$ut=[long][BitConverter]::ToUInt32($ub,0);$us=72;if(($ut % $nusers) -eq 0){$us=[int]($ut/$nusers)};if($us -ne 72 -and $us -ne 28){$us=72}
@@ -124,8 +124,8 @@ try{
         $nm='';if($nb.Count -gt 0){try{$nm=$u8.GetString([byte[]]$nb)}catch{$nm=$ar.GetString([byte[]]$nb)}}
         if($fid){$ul.Add(@{fp=[string]$fid;name=$nm.Trim()})}
       }}
-    $script:users=$ul
-  }catch{$script:users=$null}}
+    $script:users=$ul;$script:uerr+=' bytes='+$ub.Length+' got='+$ul.Count
+  }catch{$script:users=$null;$script:uerr+=' ERR '+$_.Exception.Message+' @'+$_.InvocationInfo.ScriptLineNumber}}
   try{Send 1001 $null;$null=Recv}catch{}
   $script:rows=$out;$script:recs=$records;$script:err=''
 }catch{
@@ -173,7 +173,7 @@ function DoPull([string]$from,[string]$to,[string]$why){
       }
       if($script:users -and $script:users.Count -gt 0){try{Rpc 'push_users' @{p_key=$AGENT_KEY;p_rows=@($script:users)}|Out-Null;try{Set-Content -Path $USTAMP -Value (Get-Date).ToString('o')}catch{}}catch{Log ('ERR users: '+$_.Exception.Message)}}
       Rpc 'agent_report' @{p_key=$AGENT_KEY;p_msg='ok';p_new=$added}|Out-Null
-      Log ('OK ('+$why+') ip='+$script:ip+' device has '+$script:recs+' records; sent '+$list.Count+' from '+$from+' to '+$to+'; new '+$added)
+      Log ('OK ('+$why+') ip='+$script:ip+' device has '+$script:recs+' records; sent '+$list.Count+' from '+$from+' to '+$to+'; new '+$added+'; users: '+$script:uerr)
     }
   }catch{Log ('ERR upload: '+$_.Exception.Message)}
 }
