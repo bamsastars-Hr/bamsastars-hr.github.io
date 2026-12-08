@@ -209,7 +209,7 @@ try{
   SelfUpdate
   $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
   $due=$false;$now=Get-Date
-  $times=@('10:30','13:00','16:00','20:30');try{if($q0 -and $q0.zk -and $q0.zk.times){$times=@($q0.zk.times)}}catch{}
+  $times=@('10:00','12:00','15:00','20:30');try{if($q0 -and $q0.zk -and $q0.zk.times){$times=@($q0.zk.times)}}catch{}
   $lastOk=[datetime]'2000-01-01';try{if(Test-Path $OKSTAMP){$lastOk=[datetime](Get-Content $OKSTAMP -Raw).Trim()}}catch{}
   $lastTry=[datetime]'2000-01-01';try{if(Test-Path $STAMP){$lastTry=[datetime](Get-Content $STAMP -Raw).Trim()}}catch{}
   foreach($t in $times){try{$slot=[datetime]::ParseExact($now.ToString('yyyy-MM-dd')+' '+([string]$t).Trim(),'yyyy-MM-dd HH:mm',[Globalization.CultureInfo]::InvariantCulture);if($now -ge $slot -and $lastOk -lt $slot -and ($now-$slot).TotalHours -lt 3){$due=$true}}catch{}}
