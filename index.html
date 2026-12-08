@@ -730,6 +730,7 @@ async function doLogin(setup){
   m.style.color='var(--mute)';m.textContent='جاري التحقق…';
   try{const r=setup?await SB.rpc('bootstrap_admin',{p_user:u,p_name:$('#ln').value.trim()||u,p_pass:p}):await SB.rpc('login',{p_user:u,p_pass:p});
     if(r.error)throw r.error;
+    if(r.data&&r.data.error==='locked'){m.style.color='var(--r)';m.textContent='اتكتب باسورد غلط كذا مرة — اليوزر ده اتقفل 15 دقيقة للحماية. جرب بعدها.';return}
     if(!r.data){m.style.color='var(--r)';m.textContent='اليوزر أو الباسورد غلط، أو اليوزر ده موقوف';return}
     saveTok(r.data.token);SB=mkSB(r.data.token);SESSION={...r.data};startApp();toast('أهلاً '+SESSION.name);
   }catch(e){m.style.color='var(--r)';m.textContent=/weak/.test(e?.message||'')?'الباسورد قصير':'مقدرناش نتحقق دلوقتي — جرب تاني'}
