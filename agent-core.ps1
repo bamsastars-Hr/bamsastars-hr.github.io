@@ -7,6 +7,7 @@ $STAMP=Join-Path $PSScriptRoot 'last-pull.txt'
 $USTAMP=Join-Path $PSScriptRoot 'last-users.txt'
 $UPSTAMP=Join-Path $PSScriptRoot 'last-update.txt'
 $HBF=Join-Path $PSScriptRoot 'heartbeat.txt'
+$OKSTAMP=Join-Path $PSScriptRoot 'last-ok.txt'
 function Beat(){try{Set-Content -Path $HBF -Value (Get-Date).ToString('o')}catch{}}
 $ip=$DEV_IP;try{if(Test-Path $IPF){$t=(Get-Content $IPF -Raw).Trim();if($t -match '^\d+\.\d+\.\d+\.\d+$'){$ip=$t}}}catch{}
 function Log([string]$m){$l=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+'  '+$m;try{if((Test-Path $LOG) -and (Get-Item $LOG).Length -gt 500000){Remove-Item $LOG -Force};Add-Content -Path $LOG -Value $l -Encoding UTF8}catch{};Write-Host $l}
@@ -173,6 +174,7 @@ function DoPull([string]$from,[string]$to,[string]$why){
       }
       if($script:users -and $script:users.Count -gt 0){try{PushUsers $script:users;try{Set-Content -Path $USTAMP -Value (Get-Date).ToString('o')}catch{}}catch{Log ('ERR users: '+$_.Exception.Message)}}
       Rpc 'agent_report' @{p_key=$AGENT_KEY;p_msg='ok';p_new=$added}|Out-Null
+      try{Set-Content -Path $OKSTAMP -Value (Get-Date).ToString('o')}catch{}
       Log ('OK ('+$why+') ip='+$script:ip+' device has '+$script:recs+' records; sent '+$list.Count+' from '+$from+' to '+$to+'; new '+$added+'; users: '+$script:uerr)
     }
   }catch{Log ('ERR upload: '+$_.Exception.Message)}
@@ -205,8 +207,12 @@ Beat
 try{
   SelfUpdate
   $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
-  $due=$true
-  try{if(Test-Path $STAMP){$due=((Get-Date)-[datetime](Get-Content $STAMP -Raw).Trim()).TotalMinutes -ge 10}}catch{$due=$true}
+  $due=$false;$now=Get-Date
+  $times=@('10:30','13:00','16:00','20:30');try{if($q0 -and $q0.zk -and $q0.zk.times){$times=@($q0.zk.times)}}catch{}
+  $lastOk=[datetime]'2000-01-01';try{if(Test-Path $OKSTAMP){$lastOk=[datetime](Get-Content $OKSTAMP -Raw).Trim()}}catch{}
+  $lastTry=[datetime]'2000-01-01';try{if(Test-Path $STAMP){$lastTry=[datetime](Get-Content $STAMP -Raw).Trim()}}catch{}
+  foreach($t in $times){try{$slot=[datetime]::ParseExact($now.ToString('yyyy-MM-dd')+' '+([string]$t).Trim(),'yyyy-MM-dd HH:mm',[Globalization.CultureInfo]::InvariantCulture);if($now -ge $slot -and $lastOk -lt $slot -and ($now-$slot).TotalHours -lt 3){$due=$true}}catch{}}
+  if($due -and ($now-$lastTry).TotalMinutes -lt 15){$due=$false}
   $today=(Get-Date).ToString('yyyy-MM-dd')
   if($q0 -and $q0.go){$due=$false;$f=[string]$q0.from;$t=[string]$q0.to;if($f -notmatch '^\d{4}-\d{2}-\d{2}$'){$f=(Get-Date).AddDays(-3).ToString('yyyy-MM-dd')};if($t -notmatch '^\d{4}-\d{2}-\d{2}$'){$t=$today};DoPull $f $t 'button'}
   if($days -gt 3 -or $due){DoPull ((Get-Date).AddDays(-$days).ToString('yyyy-MM-dd')) $today 'auto'}
