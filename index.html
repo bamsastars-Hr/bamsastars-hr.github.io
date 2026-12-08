@@ -187,6 +187,8 @@ body.locked nav,body.locked #sync,body.locked #who{visibility:hidden}#who{displa
 </div></header>
 
 <style>
+body.ro #nav a[href="#month"],body.ro #nav a[href="#pay"],body.ro #nav a[href="#staff"],body.ro #nav a[href="#settings"],body.ro [data-x=qadd]{display:none!important}
+body.ro .chip{cursor:default}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .head h1{font-size:clamp(26px,3.4vw,40px)}
 .head p{margin:6px 0 0;color:var(--mute)}
@@ -453,7 +455,7 @@ function pullCard(){
   const a=AGST,seen=a?.last_seen?new Date(a.last_seen):null,mins=seen?Math.round((Date.now()-seen)/60000):null;
   const ok=seen&&mins<=30&&!/ERR|NOREPLY|AUTH/i.test(a.last_msg||'');
   const st=!seen?'<span class="tag warn">برنامج السحب لسه متشغلش</span>':ok?`<span class="tag ok">شغال — آخر سحب من ${mins<1?'أقل من دقيقة':mins+' دقيقة'}</span>`:`<span class="tag bad">آخر سحب من ${mins} دقيقة${a.last_msg&&a.last_msg!=='ok'?' — '+esc(agentMsg(a.last_msg)):''}</span>`;
-  const un=unmappedFps();
+  const un=RO()?[]:unmappedFps();
   return `<div class="card"><h2>سحب البصمة التلقائي</h2><p style="margin:0 0 8px">${st}</p><p class="mute small">برنامج صغير على كمبيوتر الشركة اللي على شبكة الجهاز (${esc(zkc().ip)}) بيسحب البصمات كل 10 دقايق ويرفعها هنا لوحده. الحضور والانصراف بيظهروا عند الكل من غير ما حد يعمل حاجة.</p>
   <button class="btn sm" data-x="pullnow">↻ تحديث البصمات دلوقتي</button>${OWNER?' <button class="btn sm" data-x="agentdl">⬇ تنزيل برنامج السحب (للأدمن)</button>':''}
   ${un.length?`<h3 style="margin:16px 0 6px">أرقام بصمة مش مربوطة بموظف <span class="tag warn">${un.length}</span></h3><p class="mute small">اختار الموظف لكل رقم — بيتحفظ مرة واحدة بس.</p><div class="scroll"><table><thead><tr><th>رقم البصمة</th><th>عدد البصمات الشهر ده</th><th>الموظف</th></tr></thead><tbody>${un.map(([fp,n])=>`<tr><td class="num"><b>${esc(fp)}</b></td><td class="num">${n}</td><td><select class="in" data-fpmap="${esc(fp)}"><option value="">— اختار —</option>${S.emps.filter(e=>e.active!==false&&!e.fp).map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
@@ -471,6 +473,9 @@ async function agentDownload(){
 }
 
 /* ===== الدخول ===== */
+const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
+const RO_OK=['day','today','goday','dayxlsx','print','pullnow','close','logout'];
+const RO_VIEWS=['today','bio'];
 const canPull=()=>OWNER||SESSION?.role==='hr';
 function vLogin(setup){return `<form class="login" id="loginf"><img src="${$('.logo').src}" alt="Basma Stars"><h1>${setup?'أول تشغيل — حساب الأدمن':'تسجيل الدخول'}</h1><p class="mute small" style="text-align:center;margin:0">${setup?'اعمل اليوزر والباسورد بتوعك كأدمن. بعد كده تضيف باقي اليوزرز من الإعدادات.':'برنامج الحضور والانصراف — اليوزر والباسورد بياخدهم من الأدمن'}</p>
 ${setup?'<label class="mute small">اسمك<input class="in" id="ln" required></label>':''}<label class="mute small">اليوزر<input class="in" id="lu" autocomplete="username" dir="ltr" required></label><label class="mute small">الباسورد${setup?' (6 حروف/أرقام على الأقل)':''}<input class="in" id="lp" type="password" autocomplete="${setup?'new-password':'current-password'}" dir="ltr" required></label>
@@ -496,9 +501,9 @@ async function delUser(u){const{error}=await SB.rpc('admin_delete_user',{p_user:
 
 /* ===== التنقل ===== */
 const VIEWS=['today','bio','month','pay','staff','settings'];
-function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';S.view=v;document.querySelectorAll('#nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+v));render();window.scrollTo(0,0)}
+function route(){let v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';if(RO()&&!RO_VIEWS.includes(v))v='today';S.view=v;document.querySelectorAll('#nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+v));render();window.scrollTo(0,0)}
 addEventListener('hashchange',route);
-function render(){document.body.classList.toggle('locked',AUTH!=='ok');$('#who').innerHTML=AUTH==='ok'&&SESSION?.name?`· ${esc(SESSION.name)}${SESSION.admin?'':' <button class="btn sm" data-x="logout" style="min-height:30px">خروج</button>'}`:'';
+function render(){document.body.classList.toggle('locked',AUTH!=='ok');document.body.classList.toggle('ro',RO());if(RO()&&!RO_VIEWS.includes(S.view))S.view='today';$('#who').innerHTML=AUTH==='ok'&&SESSION?.name?`· ${esc(SESSION.name)}${SESSION.admin?'':' <button class="btn sm" data-x="logout" style="min-height:30px">خروج</button>'}`:'';
   if(AUTH==='pending'){$('#view').innerHTML='<p class="mute">جاري التحميل…</p>';return}
   if(AUTH==='need'||AUTH==='setup'){const st=AUTH==='setup';$('#view').innerHTML=vLogin(st);const f=$('#loginf');f.addEventListener('submit',ev=>{ev.preventDefault();doLogin(st)});($('#ln')||$('#lu')).focus();try{const mm=sessionStorage.getItem('basmaMsg');if(mm){$('#lmsg').textContent=mm;sessionStorage.removeItem('basmaMsg')}}catch(e){}return}
   const v=S.view;$('#view').innerHTML=v==='today'?vToday():v==='bio'?vBio():v==='month'?vMonth():v==='pay'?vPay():v==='staff'?vStaff():vSettings();if(v==='bio')bindDrop();fillImgs()}
@@ -611,6 +616,7 @@ async function dayXlsx(dept){
 /* ===== ملف البصمة ===== */
 let IMP=null;
 function vBio(){
+  if(RO())return pullCard();
   let h=pullCard()+`<div class="head"><div><h1>ملف جهاز البصمة</h1><p>اسحب الملف اللي طالع من الجهاز (Excel أو txt أو dat أو csv)، والبرنامج يحوّل الأرقام الغريبة لتاريخ ووقت ويحطها في الجدول.</p></div></div>
   <div class="card"><div class="drop" id="drop"><h2>اسحب ملف البصمة هنا</h2><p class="mute">أو</p><label class="btn pri">اختار الملف<input type="file" id="file" accept=".xls,.xlsx,.csv,.txt,.dat,.log" hidden></label>
   <details style="margin-top:14px;text-align:start"><summary>أو الصق المحتوى نصّ</summary><textarea class="in" id="paste" rows="6" placeholder="1	2026-11-03 09:04:12	1	0"></textarea><button class="btn sm" data-x="parsepaste" style="margin-top:8px">قراءة النص</button></details></div></div>`;
@@ -916,8 +922,8 @@ function usersCard(){
   const U=S.users||[];
   return `${OWNER&&MODE==='db'?`<div class="card"><h2>اليوزرز والباسوردات</h2>
   <p class="mute small">أي حد بيدخل البرنامج لازم يوزر وباسورد من هنا. توقّف اليوزر أو تغيّر الباسورد ← بيخرج خلال دقيقة ومش هيقدر يدخل تاني.</p>
-  <div class="scroll"><table class="stack"><thead><tr><th>الاسم</th><th>اليوزر</th><th>الصلاحية</th><th>الحالة</th><th></th></tr></thead><tbody>${U.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.u)}</td><td>${x.role==='admin'?'<span class="tag ok">أدمن</span>':x.role==='hr'?'<span class="tag cov">HR</span>':'<span class="tag">مستخدم</span>'}</td><td>${x.active?'<span class="tag ok">شغال</span>':'<span class="tag bad">موقوف</span>'}</td><td style="white-space:nowrap"><button class="btn sm" data-x="upw" data-u="${esc(x.u)}">تغيير الباسورد</button> ${x.role==='admin'?'':`<button class="btn sm" data-x="urole" data-u="${esc(x.u)}">${x.role==='hr'?'خليه مستخدم':'خليه HR'}</button> `}<button class="btn sm" data-x="utog" data-u="${esc(x.u)}">${x.active?'إيقاف':'تشغيل'}</button> <button class="btn sm" data-x="udel" data-u="${esc(x.u)}" style="color:var(--r)">حذف</button></td></tr>`).join('')||'<tr><td colspan="5" class="mute">لسه مفيش يوزرز — ضيف أول واحد تحت.</td></tr>'}</tbody></table></div>
-  <form class="form" id="uf" style="margin-top:12px"><label>الاسم<input class="in" name="name" placeholder="مثلاً: أمير HR"></label><label>اليوزر<input class="in" name="u" autocomplete="off" dir="ltr" placeholder="مثلاً: amir"></label><label>الباسورد<input class="in" name="p" type="text" autocomplete="off" placeholder="4 حروف/أرقام على الأقل"></label><label>الصلاحية<select class="in" name="role"><option value="hr">HR</option><option value="user">مستخدم — يسجل بس</option><option value="admin">أدمن — كل الصلاحيات</option></select></label><label style="align-self:end"><button class="btn pri" type="button" data-x="uadd" style="width:100%;justify-content:center">+ إضافة يوزر</button></label></form></div>`:''}
+  <div class="scroll"><table class="stack"><thead><tr><th>الاسم</th><th>اليوزر</th><th>الصلاحية</th><th>الحالة</th><th></th></tr></thead><tbody>${U.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.u)}</td><td>${x.role==='admin'?'<span class="tag ok">أدمن</span>':x.role==='hr'?'<span class="tag cov">HR</span>':'<span class="tag">مستخدم</span>'}</td><td>${x.active?'<span class="tag ok">شغال</span>':'<span class="tag bad">موقوف</span>'}</td><td style="white-space:nowrap"><button class="btn sm" data-x="upw" data-u="${esc(x.u)}">تغيير الباسورد</button> ${x.role==='admin'?'':`<button class="btn sm" data-x="urole" data-u="${esc(x.u)}">${x.role==='hr'?'خليه مستخدم (بصمة وExcel بس)':'خليه HR'}</button> `}<button class="btn sm" data-x="utog" data-u="${esc(x.u)}">${x.active?'إيقاف':'تشغيل'}</button> <button class="btn sm" data-x="udel" data-u="${esc(x.u)}" style="color:var(--r)">حذف</button></td></tr>`).join('')||'<tr><td colspan="5" class="mute">لسه مفيش يوزرز — ضيف أول واحد تحت.</td></tr>'}</tbody></table></div>
+  <form class="form" id="uf" style="margin-top:12px"><label>الاسم<input class="in" name="name" placeholder="مثلاً: أمير HR"></label><label>اليوزر<input class="in" name="u" autocomplete="off" dir="ltr" placeholder="مثلاً: amir"></label><label>الباسورد<input class="in" name="p" type="text" autocomplete="off" placeholder="4 حروف/أرقام على الأقل"></label><label>الصلاحية<select class="in" name="role"><option value="hr">HR</option><option value="user">مستخدم — يحدّث البصمة وينزّل Excel اليوم بس</option><option value="admin">أدمن — كل الصلاحيات</option></select></label><label style="align-self:end"><button class="btn pri" type="button" data-x="uadd" style="width:100%;justify-content:center">+ إضافة يوزر</button></label></form></div>`:''}
   <div class="card"><h2>مين سجّل إيه</h2>
   <p class="mute small">كل تسجيل بيتكتب عليه اسم اليوزر اللي عمله والوقت.</p>
   ${OWNER?`<div class="dcounts" style="margin:8px 0 12px">${Object.entries(who).map(([k,n])=>`<span>${esc(k)}: ${n}</span>`).join('')||'<span>لسه مفيش تسجيلات</span>'}</div>
@@ -931,6 +937,7 @@ function openDlg(t,b,f){$('#dlgT').innerHTML=t;$('#dlgB').innerHTML=b;$('#dlgF')
 const V=$('#view');
 V.addEventListener('click',async ev=>{
   const b=ev.target.closest('[data-st],[data-x]');if(!b)return;
+  if(b.dataset.st&&RO())return;
   if(b.dataset.st){const id=b.closest('tr').dataset.e,cur=stOf(rec(S.date,id)),nv=cur===b.dataset.st?'':b.dataset.st;setRec(S.date,id,{st:nv});updRow(id);if(NOTEPH[nv]){const n=V.querySelector(`tr[data-e="${CSS.escape(id)}"] input[data-f=note]`);if(n&&!n.value)n.focus()}return}
   act(b);
 });
@@ -938,6 +945,7 @@ $('#dlg').addEventListener('change',ev=>{const t=ev.target;if(t.id==='dimg'&&t.f
 $('#dlg').addEventListener('click',ev=>{const b=ev.target.closest('[data-x]');if(b)act(b);else if(ev.target.id==='dlg')$('#dlg').close()});
 async function act(b){
   const x=b.dataset.x;
+  if(RO()&&!RO_OK.includes(x)){toast('الصلاحية دي مش متاحة لحسابك');return}
   if(x==='close')$('#dlg').close();
   else if(x==='day'){S.date=addDays(S.date,+b.dataset.n);watchMonth(S.date.slice(0,7));render()}
   else if(x==='today'){S.date=todayStr();render()}
