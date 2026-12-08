@@ -987,7 +987,7 @@ async function act(b){
   else if(x==='addemp')empForm({shift:S.cfg.shifts[0].id,dept:b.dataset.dept||S.dept||''});
   else if(x==='editemp')empForm(S.emps.find(e=>e.id===b.dataset.e)||{});
   else if(x==='saveemp'){const f=new FormData($('#ef'));const name=String(f.get('name')||'').trim();if(!name){toast('اكتب الاسم');return}if(!String(f.get('dept')||'').trim()){toast('اختار القسم');return}
-    const old=S.emps.find(e=>e.id===b.dataset.e)||{};const code=String(f.get('code')||'').trim();
+    const old=S.emps.find(e=>e.id===b.dataset.e)||{};const code=String(f.get('code')||'').trim();{const dc=code&&S.emps.find(e=>String(e.code||'').toLowerCase()===code.toLowerCase()&&e.id!==old.id);if(dc){toast('الكود ده متسجل لـ '+dc.name);return}}
     const id=old.id||(code&&!S.emps.some(e=>e.id===code)?code:'E'+Date.now().toString(36));
     const fp=String(f.get('fp')||'').trim();if(fp){const dup=S.emps.find(e=>String(e.fp)===fp&&e.id!==id);if(dup){toast('رقم البصمة ده متسجل لـ '+dup.name);return}}
     const{salary,...oldNoSal}=old;
