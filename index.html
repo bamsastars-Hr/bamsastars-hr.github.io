@@ -476,7 +476,11 @@ const tierUse=(T,min,cnt)=>{if(!T.length||min<T[0].a)return 0;let k=T.findIndex(
 const RV=()=>S.rules?.versions?.length?S.rules.versions:[{from:'2000-01-01',shifts:S.cfg.shifts}];
 const curShifts=()=>{const v=RV();return v[v.length-1].shifts};
 function verIdx(e,d){const V=RV();let vi=V.length-1;if(d){vi=0;V.forEach((v,i)=>{if(v.from<=d)vi=i});for(const r of (S.rules?.recalcs||[])){const k=r.vid?V.findIndex(v=>(v.id||'v0')===r.vid):(V[r.v]?r.v:-1);if(k>=0&&d>=r.from&&d<=r.to&&(!r.emp||r.emp===e.id))vi=k}}return vi}
-const shiftOf=(e,d)=>{const L=RV()[verIdx(e,d)].shifts;return L.find(s=>s.id===e.shift)||L[0]};
+const shiftIdOn=(e,d)=>{const H=e.shiftHist;if(!d||!H||!H.length)return e.shift;let id=H[0].shift;for(const h of H)if(h.from<=d)id=h.shift;return id};
+const shiftOf=(e,d)=>{const L=RV()[verIdx(e,d)].shifts,sid=shiftIdOn(e,d);return L.find(s=>s.id===sid)||L.find(s=>s.id===e.shift)||L[0]};
+const shName=id=>{const s=curShifts().find(x=>x.id===id);return s?s.start+'–'+s.end:'—'};
+const addDay=(d,n)=>{const t=new Date(d+'T12:00:00');t.setDate(t.getDate()+n);return t.toISOString().slice(0,10)};
+function withShiftChange(e,newSid,from,to){const H=(e.shiftHist&&e.shiftHist.length)?[...e.shiftHist]:[{from:'2000-01-01',shift:e.shift}];const before=shiftIdOn({...e,shiftHist:H},to?addDay(to,1):'9999-12-31');let L=H.filter(h=>h.from<from||(to&&h.from>to));L.push({from,shift:newSid});if(to){if(!L.some(h=>h.from===addDay(to,1)))L.push({from:addDay(to,1),shift:before})}L.sort((a,b)=>a.from.localeCompare(b.from));const out=[];for(const h of L){if(out.length&&out[out.length-1].shift===h.shift)continue;out.push(h)}return{...e,shiftHist:out,shift:shiftIdOn({...e,shiftHist:out},todayStr())}}
 const hhmm=m=>pad(Math.floor(((m%1440)+1440)%1440/60))+':'+pad(((m%60)+60)%60);
 let EMPFP={};
 const rec=(d,id)=>{const r=rec0(d,id);if(!r||!r.in||r.lateIn)return r;if(r.st&&!(r.st==='ح'&&r.src==='bio'))return r;const e=S.emps.find(x=>x.id===id),sh=e&&shiftOf(e,d);if(sh?.lateEnd&&tm(r.in)>tm(sh.lateEnd)){const q={...r,lateIn:r.in};delete q.in;if(q.st==='ح')delete q.st;return q}return r};
@@ -1214,14 +1218,14 @@ function vStaff(){
 function empForm(e){
   const f=(k,l,t='text')=>`<label>${l}<input class="in" name="${k}" type="${t}" value="${esc(e[k]??'')}"></label>`;
   openDlg(e.id?'تعديل '+esc(e.name):'موظف جديد',`<form class="form" id="ef">${f('name','الاسم *')}${f('code','كود الموظف')}${f('title','الوظيفة')}<label>القسم *<input class="in" name="dept" list="deptlist" value="${esc(e.dept??'')}" placeholder="اختار القسم أو اكتب قسم جديد"><datalist id="deptlist">${[...new Set(S.emps.map(x=>x.dept).filter(Boolean))].map(d=>`<option value="${esc(d)}">`).join('')}</datalist></label>${f('fp','رقم البصمة','number')}
-  <label>الدوام<select class="in" name="shift">${curShifts().map(s=>`<option value="${esc(s.id)}" ${s.id===e.shift?'selected':''}>${esc(s.name)} (${esc(s.start)}–${esc(s.end)})</option>`).join('')}</select></label>
+  <label>الدوام${e.shiftHist&&e.shiftHist.length>1?`<small class="mute"> — ${e.shiftHist.map(h=>(h.from<='2000-01-01'?'من الأول':'من '+fmtD(h.from))+': '+esc(shName(h.shift))).join(' · ')}</small>`:''}<select class="in" name="shift">${curShifts().map(s=>`<option value="${esc(s.id)}" ${s.id===shiftIdOn(e,todayStr())?'selected':''}>${esc(s.name)} (${esc(s.start)}–${esc(s.end)})</option>`).join('')}</select></label>
   <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="trip" ${isTripEmp(e)?'checked':''} style="width:20px;height:20px;flex:none"> مندوب / سواق — لو بصم قبل ${esc(S.cfg.tripBefore||'08:00')} الصبح يتحسب مأمورية لوحده</label>
   <input type="hidden" name="active" value="${e.active===false?'0':'1'}"></form>`,
   `${e.id&&e.active!==false?`<button class="btn" style="color:var(--r);margin-inline-end:auto" data-x="rmemp" data-e="${esc(e.id)}">ساب الشغل / استقال</button>`:''}${e.id&&e.active===false?`<button class="btn" style="margin-inline-end:auto" data-x="backemp" data-e="${esc(e.id)}">رجّعه تاني</button>`:''}${e.id&&canPay()?`<button class="btn" data-x="pickday" data-e="${esc(e.id)}">📅 إذن / مأمورية / غياب ليوم معين</button><button class="btn" data-x="payemp" data-e="${esc(e.id)}">💰 الحساب (سلف، تليفون، تأمين، بدل…)</button>`:''}<button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="saveemp" data-e="${esc(e.id||'')}">حفظ</button>`);
 }
 
 /* ===== الورديات + إعادة الاحتساب ===== */
-let SHD=null,SHDIRTY=false;
+let SHD=null,SHDIRTY=false,PENDEMP=null;
 const canPay=()=>MODE!=='db'||OWNER||SESSION?.role==='hr';
 const canShift=()=>MODE!=='db'||OWNER||SESSION?.role==='hr';
 const fmtD=d=>d?(+d.slice(8))+'/'+(+d.slice(5,7))+'/'+d.slice(0,4):'';
@@ -1394,8 +1398,10 @@ async function act(b){
     const id=old.id||(code&&!S.emps.some(e=>e.id===code)?code:'E'+Date.now().toString(36));
     const fp=String(f.get('fp')||'').trim();if(fp){const dup=S.emps.find(e=>String(e.fp)===fp&&e.id!==id);if(dup){toast('رقم البصمة ده متسجل لـ '+dup.name);return}}
     const{salary,...oldNoSal}=old;
-    await saveEmp({...oldNoSal,id,name,code,title:String(f.get('title')||'').trim(),dept:String(f.get('dept')||'').trim(),fp,shift:f.get('shift'),trip:!!f.get('trip'),active:f.get('active')!=='0',order:old.order??(Math.max(0,...S.emps.map(e=>e.order||0))+1)});
-    $('#dlg').close();render();toast('اتحفظ ✓')}
+    const ne={...oldNoSal,id,name,code,title:String(f.get('title')||'').trim(),dept:String(f.get('dept')||'').trim(),fp,shift:old.id?old.shift:f.get('shift'),trip:!!f.get('trip'),active:f.get('active')!=='0',order:old.order??(Math.max(0,...S.emps.map(e=>e.order||0))+1)};
+    if(old.id&&f.get('shift')&&f.get('shift')!==shiftIdOn(old,todayStr())){PENDEMP={e:ne,sid:f.get('shift')};openDlg('الوردية اتغيرت — تتطبق من إمتى؟',`<p style="margin-top:0">${esc(ne.name)}: من <b>${esc(shName(shiftIdOn(old,todayStr())))}</b> لـ <b>${esc(shName(PENDEMP.sid))}</b></p><div class="form"><label>من يوم<input class="in" type="date" id="shf" value="${todayStr()}"></label><label>لحد يوم (سيبه فاضي لو التغيير دايم)<input class="in" type="date" id="sht"></label></div><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="shall" style="width:20px;height:20px"> طبّقها على كل الأيام من الأول (لو الوردية كانت متسجلة غلط)</label><p class="mute small">الأيام اللي قبل «من يوم» بتفضل محسوبة على الوردية القديمة، ولو كتبت «لحد يوم» بيرجع للوردية القديمة بعده.</p>`,`<button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="shapply">حفظ وإعادة احتساب</button>`);return}
+    await saveEmp(ne);$('#dlg').close();render();toast('اتحفظ ✓')}
+  else if(x==='shapply'){if(!PENDEMP)return;const{e,sid}=PENDEMP;let ne;if($('#shall').checked)ne={...e,shift:sid,shiftHist:[]};else{const fr=$('#shf').value,to=$('#sht').value;if(!fr){toast('اختار من يوم');return}if(to&&to<fr){toast('«لحد يوم» لازم بعد «من يوم»');return}ne=withShiftChange(e,sid,fr,to||'')}PENDEMP=null;await saveEmp(ne);$('#dlg').close();render();toast('اتحفظ ✓ — الحساب اتعدل للأيام دي')}
   else if(x==='addshift'){SHD.push({id:'s'+Date.now().toString(36),name:'وردية جديدة',start:'09:00',end:'17:00',lateFrom:'09:03',otFrom:'17:03'});SHDIRTY=true;render()}
   else if(x==='saveshifts')shiftsDlg();
   else if(x==='saveshifts2')saveShifts2();
