@@ -8,6 +8,7 @@ $USTAMP=Join-Path $PSScriptRoot 'last-users.txt'
 $UPSTAMP=Join-Path $PSScriptRoot 'last-update.txt'
 $HBF=Join-Path $PSScriptRoot 'heartbeat.txt'
 $OKSTAMP=Join-Path $PSScriptRoot 'last-ok.txt'
+$BKSTAMP=Join-Path $PSScriptRoot 'last-backup.txt'
 function Beat(){try{Set-Content -Path $HBF -Value (Get-Date).ToString('o')}catch{}}
 $ip=$DEV_IP;try{if(Test-Path $IPF){$t=(Get-Content $IPF -Raw).Trim();if($t -match '^\d+\.\d+\.\d+\.\d+$'){$ip=$t}}}catch{}
 function Log([string]$m){$l=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+'  '+$m;try{if((Test-Path $LOG) -and (Get-Item $LOG).Length -gt 500000){Remove-Item $LOG -Force};Add-Content -Path $LOG -Value $l -Encoding UTF8}catch{};Write-Host $l}
@@ -139,6 +140,19 @@ function PushUsers($L){
   [void]$o.Append(']}')
   Invoke-RestMethod -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/push_users') -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($o.ToString())) -TimeoutSec 60|Out-Null
 }
+function BackupNow(){
+  try{
+    $dir=Join-Path $PSScriptRoot 'backups';if(-not(Test-Path $dir)){New-Item -ItemType Directory -Path $dir|Out-Null}
+    $j=@{p_key=$AGENT_KEY}|ConvertTo-Json -Compress
+    $r=Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/agent_backup') -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec 240
+    $bytes=$r.RawContentStream.ToArray();if($bytes.Length -lt 100){throw 'empty'}
+    $f=Join-Path $dir ('basma-backup-'+(Get-Date).ToString('yyyy-MM-dd')+'.json.gz')
+    $fs=[IO.File]::Create($f);$gz=New-Object IO.Compression.GZipStream($fs,[IO.Compression.CompressionMode]::Compress);$gz.Write($bytes,0,$bytes.Length);$gz.Close();$fs.Close()
+    Set-Content -Path $BKSTAMP -Value (Get-Date).ToString('o')
+    Get-ChildItem $dir -Filter 'basma-backup-*.json.gz'|Sort-Object Name -Descending|Select-Object -Skip 20|Remove-Item -Force
+    Log ('backup saved '+$f+' ('+[Math]::Round($bytes.Length/1024)+' KB)')
+  }catch{Log ('ERR backup: '+$_.Exception.Message)}
+}
 function MyIPs(){try{return @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName())|Where-Object{$_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('169.254')}|ForEach-Object{$_.ToString()})}catch{return @()}}
 function FindDevice(){
   $found=@()
@@ -208,6 +222,8 @@ Beat
 try{
   SelfUpdate
   $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
+  $bkDue=$true;try{if(Test-Path $BKSTAMP){$bkDue=((Get-Date)-[datetime](Get-Content $BKSTAMP -Raw).Trim()).TotalDays -ge 3}}catch{}
+  if($bkDue -and $q0){Beat;BackupNow}
   $due=$false;$now=Get-Date
   $times=@('10:00','12:00','15:00','20:30');try{if($q0 -and $q0.zk -and $q0.zk.times){$times=@($q0.zk.times)}}catch{}
   $lastOk=[datetime]'2000-01-01';try{if(Test-Path $OKSTAMP){$lastOk=[datetime](Get-Content $OKSTAMP -Raw).Trim()}}catch{}
