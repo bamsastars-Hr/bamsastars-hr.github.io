@@ -139,6 +139,13 @@ function Rpc([string]$fn,$body){
   $j=$body|ConvertTo-Json -Depth 4 -Compress
   return Invoke-RestMethod -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/'+$fn) -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec 60
 }
+function JStr([string]$v){$o=New-Object Text.StringBuilder;[void]$o.Append('"');foreach($ch in $v.ToCharArray()){$n=[int]$ch;if($ch -eq '"'){[void]$o.Append('\"')}elseif($ch -eq '\'){[void]$o.Append('\\')}elseif($n -lt 32 -or $n -gt 126){[void]$o.Append('\u'+$n.ToString('x4'))}else{[void]$o.Append($ch)}};[void]$o.Append('"');return $o.ToString()}
+function PushUsers($L){
+  $o=New-Object Text.StringBuilder;[void]$o.Append('{"p_key":'+(JStr $AGENT_KEY)+',"p_rows":[');$f=$true
+  foreach($u in $L){if(-not $f){[void]$o.Append(',')};$f=$false;[void]$o.Append('{"fp":'+(JStr ([string]$u['fp']))+',"name":'+(JStr ([string]$u['name']))+'}')}
+  [void]$o.Append(']}')
+  Invoke-RestMethod -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/push_users') -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($o.ToString())) -TimeoutSec 60|Out-Null
+}
 function MyIPs(){try{return @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName())|Where-Object{$_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('169.254')}|ForEach-Object{$_.ToString()})}catch{return @()}}
 function FindDevice(){
   $found=@()
@@ -171,7 +178,7 @@ function DoPull([string]$from,[string]$to,[string]$why){
         $chunk=@($list[$i..([Math]::Min($i+499,$list.Count-1))])
         $added+=[int](Rpc 'push_punches' @{p_key=$AGENT_KEY;p_rows=$chunk;p_msg='ok'})
       }
-      if($script:users -and $script:users.Count -gt 0){try{Rpc 'push_users' @{p_key=$AGENT_KEY;p_rows=@($script:users)}|Out-Null;try{Set-Content -Path $USTAMP -Value (Get-Date).ToString('o')}catch{}}catch{Log ('ERR users: '+$_.Exception.Message)}}
+      if($script:users -and $script:users.Count -gt 0){try{PushUsers $script:users;try{Set-Content -Path $USTAMP -Value (Get-Date).ToString('o')}catch{}}catch{Log ('ERR users: '+$_.Exception.Message)}}
       Rpc 'agent_report' @{p_key=$AGENT_KEY;p_msg='ok';p_new=$added}|Out-Null
       Log ('OK ('+$why+') ip='+$script:ip+' device has '+$script:recs+' records; sent '+$list.Count+' from '+$from+' to '+$to+'; new '+$added+'; users: '+$script:uerr)
     }
