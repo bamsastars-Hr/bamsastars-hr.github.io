@@ -49,9 +49,9 @@ function CommKey([long]$k0,[long]$sid){
   $k=($k+$sid) -band 0xFFFFFFFF
   $b=New-Object byte[] 4;Put32 $b 0 $k
   $b[0]=$b[0] -bxor 0x5A;$b[1]=$b[1] -bxor 0x4B;$b[2]=$b[2] -bxor 0x53;$b[3]=$b[3] -bxor 0x4F
-  $B=50
+  $tk=50
   $o=New-Object byte[] 4
-  $o[0]=$b[2] -bxor $B;$o[1]=$b[3] -bxor $B;$o[2]=$B;$o[3]=$b[1] -bxor $B
+  $o[0]=$b[2] -bxor $tk;$o[1]=$b[3] -bxor $tk;$o[2]=$tk;$o[3]=$b[1] -bxor $tk
   return ,$o
 }
 function ReadBuffer([int]$cmd){
@@ -115,10 +115,10 @@ try{
 }
 
 try{[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12}catch{}
-$H=@{apikey=$SB_KEY}
+$HDRS=@{apikey=$SB_KEY}
 function Rpc([string]$fn,$body){
   $j=$body|ConvertTo-Json -Depth 4 -Compress
-  return Invoke-RestMethod -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/'+$fn) -Headers $H -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec 60
+  return Invoke-RestMethod -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/'+$fn) -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec 60
 }
 function MyIPs(){try{return @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName())|Where-Object{$_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('169.254')}|ForEach-Object{$_.ToString()})}catch{return @()}}
 function FindDevice(){
