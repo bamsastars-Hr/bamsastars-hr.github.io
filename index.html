@@ -379,6 +379,7 @@ tr.off td{opacity:.55}
 .steps{counter-reset:s;list-style:none;padding:0;margin:0}
 .steps li{counter-increment:s;padding:10px 0 10px 0;padding-inline-start:46px;position:relative;border-bottom:1px solid var(--line)}
 .steps li::before{content:counter(s);position:absolute;inset-inline-start:0;top:10px;width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700}
+.tiers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.tiers label{display:grid;gap:2px}@media(max-width:600px){.tiers{grid-template-columns:minmax(0,1fr)}}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .form label{font-size:14px;color:var(--mute);display:grid;gap:4px}
 dialog{border:0;border-radius:16px;padding:0;max-width:min(680px,94vw);width:100%;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0005}
@@ -436,6 +437,8 @@ let needRender=false;
 const actEmps=()=>S.emps.filter(e=>e.active!==false||S.showOff);
 const inMonth=(e,m)=>e.active!==false||(e.left&&e.left>=m+'-01');
 const lateFromOf=s=>s.lateFrom||hhmm(tm(s.start)+(+s.grace||0)+1);
+const parseTiers=s=>String(s||'').split(/[;\n|]+/).map(p=>{const m=p.match(/^\s*(\d+)\s*[-–]\s*(\d+)\s*:\s*([\d.,،\s]+)$/);return m?{a:+m[1],b:+m[2],v:m[3].split(/[,،]/).map(x=>x.trim()).filter(x=>x!=='').map(Number).filter(x=>!isNaN(x))}:null}).filter(x=>x&&x.v.length).sort((x,y)=>x.a-y.a);
+const tierUse=(T,min,cnt)=>{if(!T.length||min<T[0].a)return 0;let k=T.findIndex(t=>min>=t.a&&min<=t.b);if(k<0){if(min>T[T.length-1].b)k=T.length-1;else return 0}cnt[k]=(cnt[k]||0)+1;const v=T[k].v;return v[Math.min(cnt[k],v.length)-1]||0};
 const RV=()=>S.rules?.versions?.length?S.rules.versions:[{from:'2000-01-01',shifts:S.cfg.shifts}];
 const curShifts=()=>{const v=RV();return v[v.length-1].shifts};
 function verIdx(e,d){const V=RV();let vi=V.length-1;if(d){vi=0;V.forEach((v,i)=>{if(v.from<=d)vi=i});for(const r of (S.rules?.recalcs||[])){const k=r.vid?V.findIndex(v=>(v.id||'v0')===r.vid):(V[r.v]?r.v:-1);if(k>=0&&d>=r.from&&d<=r.to&&(!r.emp||r.emp===e.id))vi=k}}return vi}
@@ -551,6 +554,7 @@ async function fullBackup(){
 }
 /* ===== المساعد ===== */
 const HELP=[
+ {q:'خصم التأخير والانصراف بدري بيتحسب إزاي؟',k:'شرايح شريحه خصم تاخير تأخير بدري انصراف مبكر جزء يوم مره مرات فوري ربع',r:'hr',a:'زي فوري بالظبط: كل مرة تأخير بتتخصم جزء من يوم حسب الدقايق وعدد المرات في الشهر.\nمثلاً وردية 9–7: تأخير 21–30 دقيقة ← أول مرة 0، التانية والتالتة 0.1 يوم، الرابعة والخامسة 0.2.\nاليوم اللي عليه إذن مبيتخصمش. الشرايح بتتعدل من «الإعدادات» ← الورديات.'},
  {q:'إزاي أسحب البصمة؟',k:'سحب اسحب البصمه بصمات تنزل نزل تحديث الجهاز حضور ظهر',r:'all',a:'دوس «⟳ سحب البصمة» في شاشة «اليوم» أو «البصمة». في خلال ثواني يطلعلك «تم سحب البصمة ✓» والحضور ينزل.\nوكمان البصمة بتتسحب لوحدها كل 10 دقايق طول ما كمبيوتر الشركة مفتوح.'},
  {q:'إزاي أسحب بصمة فترة معينة؟',k:'فتره من الى لحد تاريخ ايام قديمه اول الشهر يوم معين سحب',r:'all',a:'من شاشة «البصمة»: اختار «من يوم» و«لحد يوم» ودوس «⟳ اسحب الفترة دي».\nمثلاً من 1/12 لـ 7/12 ← هيسحب كل البصمات اللي في الأيام دي.'},
  {q:'البصمة مش بتنزل، أعمل إيه؟',k:'مش بتنزل مبتنزلش مشكله الجهاز مش بيرد مقفول خطا خطأ مش شغال',r:'all',a:'بص في شاشة «البصمة» على الحالة اللي فوق:\n• «كمبيوتر السحب مقفول» ← افتح الكمبيوتر اللي عليه برنامج السحب.\n• «جهاز البصمة مش بيرد» ← اتأكد إن الجهاز شغال ومتوصل بالنت، وإن برنامج ZK مش ماسك الاتصال (دوس «إلغاء الإتصال» فيه).\nلو لسه، كلم الأدمن.'},
@@ -920,10 +924,17 @@ async function impSave(){
 function monthData(m,list=filt(S.emps.filter(e=>inMonth(e,m)))){
   const n=daysIn(m),td=todayStr();
   const rows=list.map(e=>{
-    const o={e,c:Object.fromEntries(STS.map(s=>[s.k,0])),late:0,perm:0,early:0,none:0,lateDays:0,cells:[]};
+    const o={e,c:Object.fromEntries(STS.map(s=>[s.k,0])),late:0,perm:0,early:0,none:0,lateDays:0,cells:[],tierD:0,tierN:0,poolNT:0,tcL:{},tcE:{}};
     for(let i=1;i<=n;i++){const d=m+'-'+pad(i),r=rec(d,e.id),s=stOf(r,d),c=calc(e,r,d);
       if(s)o.c[s]++;else if(d<=td&&!isOff(d))o.none++;
-      o.late+=c.late;if(c.late)o.lateDays++;if(c.miss&&d<td)o.miss=(o.miss||0)+1;o.perm+=+(r?.perm||0);o.early+=c.early;o.ot=(o.ot||0)+(c.ot||0);o.cells.push({d,s,late:c.late,ot:c.ot||0,r})}
+      o.late+=c.late;if(c.late)o.lateDays++;if(c.miss&&d<td)o.miss=(o.miss||0)+1;o.perm+=+(r?.perm||0);o.early+=c.early;o.ot=(o.ot||0)+(c.ot||0);
+      let td_=0;const sh=shiftOf(e,d),LT=parseTiers(sh.lt),ET=parseTiers(sh.et);
+      if(S.cfg.lateMode!=='pool'&&(LT.length||ET.length)){o.poolNT+=+(r?.perm||0);
+        if(!(r?.exc&&r.exc!=='none')&&(c.late||c.early)){let pm=+(r?.perm||0),lm=c.late,em=c.early;const u=Math.min(pm,lm);lm-=u;pm-=u;em=Math.max(0,em-pm);
+          if(lm>0)td_+=tierUse(LT,lm,o.tcL);if(em>0)td_+=tierUse(ET,em,o.tcE)}}
+      else o.poolNT+=c.late+c.early+(+(r?.perm||0));
+      if(td_){o.tierD+=td_;o.tierN++}
+      o.cells.push({d,s,late:c.late,ot:c.ot||0,r,tier:td_})}
     o.pool=o.late+o.early+o.perm;o.ex=Math.max(0,o.pool-S.cfg.allow);o.al=alertOf(o.pool);
     return o});
   const per=[];for(let i=1;i<=n;i++){const d=m+'-'+pad(i);let p=0,w=0;for(const o of rows){const s=o.cells[i-1].s;if(s&&s!=='ر'){w++;if(['ح','حب','مأ','ن'].includes(s))p++}}per.push({d,p,w})}
@@ -955,8 +966,8 @@ function vMonth(){
 function empDlg(id){
   const e=S.emps.find(x=>x.id===id);if(!e)return;const m=S.month,{rows}=monthData(m,[e]);const o=rows[0];if(!o)return;
   openDlg(esc(e.name)+' — '+esc(monName(m)),`<p class="mute">${esc(e.title||'')} · ${esc(e.dept||'')} · ${esc(shiftOf(e).name)} (${esc(shiftOf(e).start)} – ${esc(shiftOf(e).end)})</p>
-  <p><span class="tag ${o.al[1]}">${o.al[0]}</span> تأخير ${o.late} د · انصراف بدري ${o.early} د · إذن ${o.perm||0} د · المستخدم ${hm(o.pool)} من ${S.cfg.allow/60} ساعات</p>
-  <table><thead><tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>تأخير</th><th>بدري</th><th>إذن</th><th>ملاحظة</th></tr></thead><tbody>${o.cells.map(c=>`<tr><td>${esc(DAYN[dow(c.d)])} ${+c.d.slice(8)}</td><td>${c.s?`<i class="dot" style="--c:${SC[c.s]?.c}">${esc(c.s)}</i> ${esc(SC[c.s]?.t||'')}`:'<span class="mute">—</span>'}</td><td class="num">${esc(c.r?.in||'')}</td><td class="num">${esc(c.r?.out||'')}</td><td class="num">${c.late?c.late+' د':''}</td><td class="num">${calc(e,c.r,c.d).early||''}</td><td class="num">${+c.r?.perm||''}</td><td>${esc(c.r?.note||'')}</td></tr>`).join('')}</tbody></table>`,`<button class="btn" data-x="empxlsx" data-e="${esc(id)}">⬇ Excel الكشف</button><button class="btn" data-x="close">إغلاق</button>`);
+  <p><span class="tag ${o.al[1]}">${o.al[0]}</span> تأخير ${o.late} د · انصراف بدري ${o.early} د · إذن ${o.perm||0} د · المستخدم ${hm(o.pool)} من ${S.cfg.allow/60} ساعات${o.tierD?` · <b>خصم الشرايح ${r2(o.tierD)} يوم (${o.tierN} مرة)</b>`:''}</p>
+  <table><thead><tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>تأخير</th><th>بدري</th><th>إذن</th><th>خصم (يوم)</th><th>ملاحظة</th></tr></thead><tbody>${o.cells.map(c=>`<tr><td>${esc(DAYN[dow(c.d)])} ${+c.d.slice(8)}</td><td>${c.s?`<i class="dot" style="--c:${SC[c.s]?.c}">${esc(c.s)}</i> ${esc(SC[c.s]?.t||'')}`:'<span class="mute">—</span>'}</td><td class="num">${esc(c.r?.in||'')}</td><td class="num">${esc(c.r?.out||'')}</td><td class="num">${c.late?c.late+' د':''}</td><td class="num">${calc(e,c.r,c.d).early||''}</td><td class="num">${+c.r?.perm||''}</td><td class="num">${c.tier||''}</td><td>${esc(c.r?.note||'')}</td></tr>`).join('')}</tbody></table>`,`<button class="btn" data-x="empxlsx" data-e="${esc(id)}">⬇ Excel الكشف</button><button class="btn" data-x="close">إغلاق</button>`);
 }
 
 function reasonsCard(rows){
@@ -975,30 +986,30 @@ function payCalc(m,o){
   const absAuto=o.c['غ']+(S.cfg.leaveDed?o.c['ج']:0)+(S.cfg.sickDed?o.c['م']:0)+o.c['ن']/2;
   let unx=0;for(const c of o.cells)if(c.s==='غ'&&!(c.r?.exc&&c.r.exc!=='none'))unx++;
   const absEx=+S.cfg.absEx||1,absUn=+S.cfg.absUn||2,extraAuto=r2(unx*(absUn-1)+(o.c['غ']-unx)*(absEx-1)),extra=nv(p.extraOv,extraAuto);
-  const abs=nv(p.absOv,absAuto),lateAuto=r2(Math.max(0,o.pool-S.cfg.allow)/60),lateH=nv(p.lateOv,lateAuto);
+  const abs=nv(p.absOv,absAuto),lateAuto=r2(Math.max(0,(S.cfg.lateMode==='pool'?o.pool:o.poolNT)-S.cfg.allow)/60),lateH=nv(p.lateOv,lateAuto),tierAuto=r2(o.tierD||0),tierD=nv(p.tierOv,tierAuto);
   const friQ=o.cells.filter(c=>isOff(c.d)&&['ح','مأ','حب','ن'].includes(c.s)).length,friAuto=r2(friQ*(+S.cfg.friRate||1.5)),fri=nv(p.fri,friAuto);
   const T=S.cfg.missTiers||[0,0.25,0.5,0.75,1];let missAuto=0;for(let k=1;k<=(o.miss||0);k++)missAuto+=T[Math.min(k,T.length)-1];missAuto=r2(missAuto);
   const miss=nv(p.missOv,missAuto),otAuto=r2((o.ot||0)/60),otH=nv(p.otHOv,otAuto),sh=shiftOf(e,m+'-28'),hours=r2(((tm(sh.end)-tm(sh.start)+1440)%1440)/60)||10;
-  return{e,p,wd,abs,absAuto,unx,extra,extraAuto,att:r2(wd-abs),lateH,lateAuto,friQ,fri,friAuto,miss,missAuto,missN:o.miss||0,hours,otH,otAuto};
+  return{e,p,wd,abs,absAuto,unx,extra,extraAuto,att:r2(wd-abs),lateH,lateAuto,tierD,tierAuto,tierN:o.tierN||0,friQ,fri,friAuto,miss,missAuto,missN:o.miss||0,hours,otH,otAuto};
 }
 function vPay(){
   if(!S.emps.length)return emptyStaff();
   const m=S.month;watchMonth(m);watchPay(m);
   const list=S.emps.filter(e=>inMonth(e,m)&&(!S.q||(e.name+' '+e.code).includes(S.q))&&(!S.dept||e.dept===S.dept));
   const{rows}=monthData(m,list),R=rows.map(o=>payCalc(m,o));
-  const T=R.reduce((a,x)=>(a.abs+=x.abs,a.late+=x.lateH,a.fri+=x.friQ,a.adv+=nv(x.p.adv,0),a),{abs:0,late:0,fri:0,adv:0});
+  const T=R.reduce((a,x)=>(a.abs+=x.abs,a.late+=x.lateH,a.tier+=x.tierD,a.fri+=x.friQ,a.adv+=nv(x.p.adv,0),a),{abs:0,late:0,tier:0,fri:0,adv:0});
   const inp=(x,k,ph,txt)=>`<input class="in" data-p="${k}" ${txt?'':'type="number" step="any"'} value="${esc(x.p[k]??'')}" placeholder="${esc(ph??'')}" style="width:${txt?'150px':'80px'}">`;
   let i=0;
   const body=depts(R.map(x=>x.e)).map(d=>{const g=R.filter(x=>(x.e.dept||'بدون قسم')===d);
-    return `<tr class="dept"><td colspan="20"><b>${esc(d)}</b> <span class="mute small">· ${g.length} موظف</span></td></tr>`+g.map(x=>`<tr data-e="${esc(x.e.id)}"><td class="num">${++i}</td><td class="nm"><button class="btn sm" style="border:0;padding:0;min-height:0;text-align:start" data-x="emp" data-e="${esc(x.e.id)}"><b>${esc(x.e.name)}</b></button><small>${esc(x.e.title||'')}</small></td><td class="num"><b>${x.att}</b></td>
-    <td>${inp(x,'absOv',x.absAuto)}</td><td>${inp(x,'extraOv',x.extraAuto)}</td><td>${inp(x,'lateOv',x.lateAuto)}</td><td>${inp(x,'missOv',x.missAuto)}</td><td>${inp(x,'adv')}</td><td>${inp(x,'advNote','',1)}</td><td>${inp(x,'phone')}</td><td>${inp(x,'models')}</td><td>${inp(x,'ins')}</td><td>${inp(x,'pen')}</td>
+    return `<tr class="dept"><td colspan="21"><b>${esc(d)}</b> <span class="mute small">· ${g.length} موظف</span></td></tr>`+g.map(x=>`<tr data-e="${esc(x.e.id)}"><td class="num">${++i}</td><td class="nm"><button class="btn sm" style="border:0;padding:0;min-height:0;text-align:start" data-x="emp" data-e="${esc(x.e.id)}"><b>${esc(x.e.name)}</b></button><small>${esc(x.e.title||'')}</small></td><td class="num"><b>${x.att}</b></td>
+    <td>${inp(x,'absOv',x.absAuto)}</td><td>${inp(x,'extraOv',x.extraAuto)}</td><td>${inp(x,'lateOv',x.lateAuto)}</td><td>${inp(x,'tierOv',x.tierAuto)}</td><td>${inp(x,'missOv',x.missAuto)}</td><td>${inp(x,'adv')}</td><td>${inp(x,'advNote','',1)}</td><td>${inp(x,'phone')}</td><td>${inp(x,'models')}</td><td>${inp(x,'ins')}</td><td>${inp(x,'pen')}</td>
     <td class="num">${x.friQ||'—'}</td><td>${inp(x,'fri',x.friAuto)}</td><td>${inp(x,'comm')}</td><td>${inp(x,'otHOv',x.otAuto)}</td><td>${inp(x,'ot')}</td><td>${inp(x,'allow')}</td><td>${inp(x,'note','',1)}</td></tr>`).join('')}).join('');
   return `<div class="head"><div><h1>مؤثرات مرتبات ${esc(monName(m))}</h1><p>${workDays(m)} يوم عمل. أيام الحضور والغياب وصافي التأخير بعد ${S.cfg.allow/60} ساعات وأيام الجمعة بيتحسبوا لوحدهم من الحضور. الرقم الرمادي محسوب، ولو كتبت فوقه بيتغير. مفيش رواتب هنا خالص.</p></div>
   <div class="daynav"><button class="btn sm" data-x="mon" data-n="-1">→ الشهر اللي فات</button><input class="in" type="month" id="mpick" value="${m}"><button class="btn sm" data-x="mon" data-n="1">الشهر الجاي ←</button></div></div>
-  <div class="kpis"><div class="kpi"><b>${R.length}</b><span>موظف</span></div><div class="kpi r"><b>${r2(T.abs)}</b><span>أيام غياب</span></div><div class="kpi a"><b>${r2(T.late)}</b><span>ساعات تأخير بعد السماح</span></div><div class="kpi g"><b>${T.fri}</b><span>جمعة اتشغلت (× ${+S.cfg.friRate||1.5})</span></div></div>
+  <div class="kpis"><div class="kpi"><b>${R.length}</b><span>موظف</span></div><div class="kpi r"><b>${r2(T.abs)}</b><span>أيام غياب</span></div><div class="kpi a"><b>${r2(T.tier)}</b><span>أيام خصم تأخير وبدري (شرايح)</span></div><div class="kpi a"><b>${r2(T.late)}</b><span>ساعات بعد السماح</span></div><div class="kpi g"><b>${T.fri}</b><span>جمعة اتشغلت (× ${+S.cfg.friRate||1.5})</span></div></div>
   <div class="tools"><select class="in" id="dept" style="flex:0 1 220px">${deptOpts(S.dept)}</select><input class="in" id="q" placeholder="ابحث باسم…" value="${esc(S.q)}"><button class="btn pri" data-x="payxlsx">⬇ شيت المرتبات Excel (من غير رواتب)</button><button class="btn" data-x="paycarry">نسخ التأمين والبدل من الشهر اللي فات</button></div>
-  <div class="scroll"><table class="pay"><thead><tr><th>م</th><th>الموظف</th><th>أيام الحضور</th><th>الغياب (يوم)</th><th>خصم إضافي لغياب بدون إذن (يوم)</th><th>صافي التأخير بعد ${S.cfg.allow/60} س (ساعة)</th><th>خصم عدم انصراف (يوم)</th><th>السلف</th><th>تاريخ السلف والمتبقي</th><th>التليفون</th><th>موديلات</th><th>التأمين</th><th>جزاءات</th><th>جمعة اتشغلت</th><th>عمل + إضافي الجمعة (يوم)</th><th>عمولة السفر</th><th>ساعات الإضافي</th><th>إضافي وقت العمل (مبلغ يدوي — لو فاضي بيتحسب من الساعات)</th><th>بدل</th><th>ملاحظات</th></tr></thead><tbody>${body}</tbody></table></div>
-  <p class="mute small">في شيت الـExcel: «قيمة الغياب» = الراتب ÷ 30 × (أيام الغياب + الخصم الإضافي للغياب بدون إذن + أيام عدم الانصراف) — يعني الغياب بإذن بيتخصم ${+S.cfg.absEx||1} يوم، وبدون إذن ${+S.cfg.absUn||2} يوم، و«قيمة الجمعة» = الراتب ÷ 30 × أيام الجمعة، و«الإضافي» = الراتب ÷ 30 ÷ ساعات الوردية × ساعات الإضافي × ${+S.cfg.otRate||1}، و«خصم التأخير» = الراتب ÷ 30 ÷ ساعات وردية الموظف × ساعات التأخير. عدم الانصراف حسب فوري: أول مرة 0، التانية ربع يوم، التالتة نص، الرابعة 3/4، الخامسة وبعدها يوم. كل ده معادلات بتشتغل أول ما تكتب الرواتب في ورقة «راتب أساسي موظفين».</p>`;
+  <div class="scroll"><table class="pay"><thead><tr><th>م</th><th>الموظف</th><th>أيام الحضور</th><th>الغياب (يوم)</th><th>خصم إضافي لغياب بدون إذن (يوم)</th><th>صافي التأخير والأذونات بعد ${S.cfg.allow/60} س (ساعة)</th><th>خصم تأخير وانصراف بدري — شرايح فوري (يوم)</th><th>خصم عدم انصراف (يوم)</th><th>السلف</th><th>تاريخ السلف والمتبقي</th><th>التليفون</th><th>موديلات</th><th>التأمين</th><th>جزاءات</th><th>جمعة اتشغلت</th><th>عمل + إضافي الجمعة (يوم)</th><th>عمولة السفر</th><th>ساعات الإضافي</th><th>إضافي وقت العمل (مبلغ يدوي — لو فاضي بيتحسب من الساعات)</th><th>بدل</th><th>ملاحظات</th></tr></thead><tbody>${body}</tbody></table></div>
+  <p class="mute small">في شيت الـExcel: «قيمة الغياب» = الراتب ÷ 30 × (أيام الغياب + الخصم الإضافي للغياب بدون إذن + أيام عدم الانصراف) — يعني الغياب بإذن بيتخصم ${+S.cfg.absEx||1} يوم، وبدون إذن ${+S.cfg.absUn||2} يوم، و«قيمة الجمعة» = الراتب ÷ 30 × أيام الجمعة، و«الإضافي» = الراتب ÷ 30 ÷ ساعات الوردية × ساعات الإضافي × ${+S.cfg.otRate||1}، و«خصم التأخير» = الراتب ÷ 30 ÷ ساعات وردية الموظف × ساعات التأخير. خصم الشرايح (زي فوري): كل مرة تأخير أو انصراف بدري بتتخصم جزء من يوم حسب عدد الدقايق وعدد المرات في الشهر — والأيام دي بتدخل في «قيمة جزاء الغياب». اليوم اللي عليه إذن (فوري أو ورقي) مبيتخصمش، ودقايق الإذن بتتشال من التأخير الأول. الورديات اللي مالهاش شرايح بتفضل على نظام الـ${S.cfg.allow/60} ساعات. عدم الانصراف حسب فوري: أول مرة 0، التانية ربع يوم، التالتة نص، الرابعة 3/4، الخامسة وبعدها يوم. كل ده معادلات بتشتغل أول ما تكتب الرواتب في ورقة «راتب أساسي موظفين».</p>`;
 }
 function setPay(id,k,v){const m=S.month,P=S.pay[m]||(S.pay[m]={rows:{}}),r={...(P.rows[id]||{})};if(v===''||v===null)delete r[k];else r[k]=['advNote','note'].includes(k)?v:+v;if(UID)r.by=UID;r.at=Date.now();if(Object.keys(r).length)P.rows[id]=r;else delete P.rows[id];markKey('pay/'+m)}
 function payCarry(){const m=S.month,[y,mo]=m.split('-').map(Number),t=new Date(y,mo-2,1),pm=t.getFullYear()+'-'+pad(t.getMonth()+1);watchPay(pm);const prev=S.pay[pm]?.rows;if(!prev){toast('الشهر اللي فات لسه مش محمّل — جرب كمان ثانية');return}let n=0;for(const[id,r]of Object.entries(prev))for(const k of['ins','allow'])if(r[k]&&S.pay[m]?.rows?.[id]?.[k]===undefined){setPay(id,k,r[k]);n++}toast(n?`اتنسخ ${n} بند`:'مفيش حاجة جديدة تتنسخ');render()}
@@ -1006,14 +1017,14 @@ async function payXlsx(){
   try{await loadXLSX()}catch(e){toast('مكتبة Excel مش متاحة دلوقتي');return}
   const m=S.month,all=S.emps.filter(e=>inMonth(e,m)),{rows}=monthData(m,all),R=rows.map(o=>payCalc(m,o));
   const SAL="'راتب أساسي موظفين'";
-  const H=['م','القسم','المسمى الوظيفي','اســــم المـوظــــــف','الراتب الاساسى','ايام الحضور','الغياب','صافى التأخير بعد 4 ساعات','قيمة جزاء الغياب','السلف','تاريخ السلف والمتبقى','التليفون','موديلات','التامين','الجزاءات ( تأخير + جزاء )','اجمالى الاستقطاعات','ايام الجمعه الفعليه','اجمالى عمل +اضافى الجمعه','قيمة يوم الجمعة','عموله السفر','اضافى وقت العمل','بدل خ','إجمالي المستحق','صافى الراتب','ملاحظات','جزاءات أخرى (مبلغ)','خصم عدم انصراف (يوم)','خصم إضافي لغياب بدون إذن (يوم)','ساعات الإضافي'];
+  const H=['م','القسم','المسمى الوظيفي','اســــم المـوظــــــف','الراتب الاساسى','ايام الحضور','الغياب','صافى التأخير بعد 4 ساعات','قيمة جزاء الغياب','السلف','تاريخ السلف والمتبقى','التليفون','موديلات','التامين','الجزاءات ( تأخير + جزاء )','اجمالى الاستقطاعات','ايام الجمعه الفعليه','اجمالى عمل +اضافى الجمعه','قيمة يوم الجمعة','عموله السفر','اضافى وقت العمل','بدل خ','إجمالي المستحق','صافى الراتب','ملاحظات','جزاءات أخرى (مبلغ)','خصم عدم انصراف (يوم)','خصم إضافي لغياب بدون إذن (يوم)','ساعات الإضافي','خصم تأخير وانصراف بدري - شرايح (يوم)'];
   const ws={},put=(r,c,v)=>{const a=XLSX.utils.encode_cell({r,c});if(v&&typeof v==='object')ws[a]=v;else if(v!==''&&v!==undefined&&v!==null)ws[a]={t:typeof v==='number'?'n':'s',v}};
   put(0,2,'مرتبات شهر '+monName(m));put(0,9,'الاستقطاعات');H.forEach((h,c)=>put(1,c,h));
   let r=2,i=0;const subs=[];
   for(const d of depts(all)){
     const g=R.filter(x=>(x.e.dept||'بدون قسم')===d),r0=r;
     for(const x of g){const n=r+1;i++;const p=x.p;
-      [i,d,x.e.title||'',x.e.name,{t:'n',f:`IFERROR(VLOOKUP(D${n},${SAL}!$C:$D,2,0),0)`},{t:'n',f:`${x.wd}-G${n}`},x.abs,x.lateH,{t:'n',f:`(E${n}/30)*(G${n}+AB${n}+AA${n})`},nv(p.adv,''),p.advNote||'',nv(p.phone,''),nv(p.models,''),nv(p.ins,''),{t:'n',f:`ROUND((E${n}/30/${x.hours})*H${n},2)+Z${n}`},{t:'n',f:`I${n}+J${n}+L${n}+M${n}+N${n}+O${n}`},x.friQ,x.fri,{t:'n',f:`(E${n}/30)*R${n}`},nv(p.comm,''),(p.ot!==undefined&&p.ot!=='')?+p.ot:{t:'n',f:`ROUND((E${n}/30/${x.hours})*AC${n}*${+S.cfg.otRate||1},2)`},nv(p.allow,''),{t:'n',f:`V${n}+U${n}+S${n}+T${n}`},{t:'n',f:`E${n}+W${n}-P${n}`},p.note||'',nv(p.pen,''),x.miss||'',x.extra||'',x.otH||''].forEach((v,c)=>put(r,c,v));r++}
+      [i,d,x.e.title||'',x.e.name,{t:'n',f:`IFERROR(VLOOKUP(D${n},${SAL}!$C:$D,2,0),0)`},{t:'n',f:`${x.wd}-G${n}`},x.abs,x.lateH,{t:'n',f:`(E${n}/30)*(G${n}+AB${n}+AA${n}+AD${n})`},nv(p.adv,''),p.advNote||'',nv(p.phone,''),nv(p.models,''),nv(p.ins,''),{t:'n',f:`ROUND((E${n}/30/${x.hours})*H${n},2)+Z${n}`},{t:'n',f:`I${n}+J${n}+L${n}+M${n}+N${n}+O${n}`},x.friQ,x.fri,{t:'n',f:`(E${n}/30)*R${n}`},nv(p.comm,''),(p.ot!==undefined&&p.ot!=='')?+p.ot:{t:'n',f:`ROUND((E${n}/30/${x.hours})*AC${n}*${+S.cfg.otRate||1},2)`},nv(p.allow,''),{t:'n',f:`V${n}+U${n}+S${n}+T${n}`},{t:'n',f:`E${n}+W${n}-P${n}`},p.note||'',nv(p.pen,''),x.miss||'',x.extra||'',x.otH||'',x.tierD||''].forEach((v,c)=>put(r,c,v));r++}
     put(r,22,'إجمالي '+d);put(r,23,{t:'n',f:`SUM(X${r0+1}:X${r})`});subs.push('X'+(r+1));r++;
   }
   put(r,22,'الإجمالي العام');put(r,23,{t:'n',f:subs.join('+')||'0'});
@@ -1085,9 +1096,9 @@ function shiftsCard(){
   const rc=(S.rules?.recalcs||[]).slice(-6).reverse();
   const ti=(i,k,v)=>`<input class="in" type="time" data-shd="${i}" data-k="${k}" value="${esc(v||'')}" ${can?'':'disabled'}>`;
   return `<div class="card"><h2>الورديات — التأخير والإضافي</h2>
-  <p class="mute small">لكل وردية: التأخير بيبدأ يتحسب من «التأخير من»، والإضافي من «الإضافي من». غيّر الميعاد، ودوس «حفظ». التعديل بيتطبق من التاريخ اللي تختاره، والأيام اللي قبله بتفضل زي ما هي. لو عايز تطبّقه على أيام فاتت (لكل الموظفين أو لموظف واحد) استخدم «إعادة احتساب».</p>
+  <p class="mute small">لكل وردية: التأخير بيبدأ يتحسب من «التأخير من»، والإضافي من «الإضافي من». غيّر الميعاد، ودوس «حفظ». التعديل بيتطبق من التاريخ اللي تختاره، والأيام اللي قبله بتفضل زي ما هي. لو عايز تطبّقه على أيام فاتت (لكل الموظفين أو لموظف واحد) استخدم «إعادة احتساب».<br>الشرايح زي فوري: «<bdi dir="ltr">21-30: 0,0.1,0.1,0.2,0.2</bdi>» يعني التأخير من 21 لـ 30 دقيقة: أول مرة في الشهر 0، التانية 0.1 يوم، التالتة 0.1، الرابعة 0.2، الخامسة وبعدها 0.2. وبين كل شريحة والتانية «;».</p>
   <div class="scroll"><table><thead><tr><th>اسم الوردية</th><th>البداية</th><th>النهاية</th><th>التأخير من</th><th>الإضافي من</th><th>نهاية التأخير</th><th></th></tr></thead><tbody>
-  ${SHD.map((x,i)=>`<tr><td><input class="in" data-shd="${i}" data-k="name" value="${esc(x.name)}" ${can?'':'disabled'}></td><td>${ti(i,'start',x.start)}</td><td>${ti(i,'end',x.end)}</td><td>${ti(i,'lateFrom',x.lateFrom)}</td><td>${ti(i,'otFrom',x.otFrom)}</td><td>${ti(i,'lateEnd',x.lateEnd)}</td><td>${can&&SHD.length>1&&i>0?`<button class="btn sm" data-x="delshift" data-i="${i}">حذف</button>`:''}</td></tr>`).join('')}</tbody></table></div>
+  ${SHD.map((x,i)=>`<tr><td><input class="in" data-shd="${i}" data-k="name" value="${esc(x.name)}" ${can?'':'disabled'}></td><td>${ti(i,'start',x.start)}</td><td>${ti(i,'end',x.end)}</td><td>${ti(i,'lateFrom',x.lateFrom)}</td><td>${ti(i,'otFrom',x.otFrom)}</td><td>${ti(i,'lateEnd',x.lateEnd)}</td><td>${can&&SHD.length>1&&i>0?`<button class="btn sm" data-x="delshift" data-i="${i}">حذف</button>`:''}</td></tr><tr><td colspan="7" style="border-top:0;padding-top:0"><div class="tiers"><label class="small mute">شرايح التأخير<input class="in" data-shd="${i}" dir="ltr" style="text-align:left" data-k="lt" value="${esc(x.lt||'')}" placeholder="مفيش — بتتحسب على الـ${S.cfg.allow/60} ساعات" ${can?'':'disabled'}></label><label class="small mute">شرايح الانصراف بدري<input class="in" data-shd="${i}" dir="ltr" style="text-align:left" data-k="et" value="${esc(x.et||'')}" placeholder="مفيش" ${can?'':'disabled'}></label></div></td></tr>`).join('')}</tbody></table></div>
   ${can?`<div class="tools" style="margin-top:10px"><button class="btn sm" data-x="addshift">+ وردية جديدة</button><button class="btn ${changed?'pri':''}" data-x="saveshifts" id="shsave">${changed?'💾 حفظ التعديلات':'💾 حفظ'}</button><button class="btn" data-x="recalc">↻ إعادة احتساب</button></div>`:'<p class="mute small">تعديل الورديات للأدمن والـ HR بس.</p>'}
   <p class="mute small" style="margin-top:8px">المواعيد الحالية شغالة من ${cur.from<='2000-01-01'?'البداية':fmtD(cur.from)}.${rc.length?' آخر إعادة احتساب: '+rc.map(r=>`${fmtD(r.from)} → ${fmtD(r.to)} (${r.emp?esc(S.emps.find(e=>e.id===r.emp)?.name||'موظف'):'كل الموظفين'})`).join(' · '):''}</p></div>`;
 }
@@ -1101,7 +1112,7 @@ async function saveShifts2(){
   const from=$('#shfrom').value||todayStr();
   for(const x of SHD){if(!x.name||!x.start||!x.end){toast('كل وردية لازم يكون ليها اسم وبداية ونهاية');return}}
   const base=RV().map(v=>({...v,id:v.id||'v0'}));
-  const shifts=SHD.map(x=>{const y={...x};delete y.grace;if(!y.otFrom)delete y.otFrom;if(!y.lateEnd)delete y.lateEnd;return y});
+  let shifts;try{shifts=SHD.map(x=>{const y={...x};delete y.grace;if(!y.otFrom)delete y.otFrom;if(!y.lateEnd)delete y.lateEnd;for(const k of['lt','et']){if(y[k]&&!parseTiers(y[k]).length){toast('الشرايح مكتوبة غلط في «'+x.name+'» — اكتبها كده: 21-30: 0,0.1,0.2');throw 0}if(!y[k])delete y[k]}return y});}catch(_){return}
   const V=base.filter(v=>v.from!==from);V.push({id:'v'+Date.now().toString(36),from,at:Date.now(),by:SESSION?.name||'',shifts});V.sort((a,b)=>a.from.localeCompare(b.from));
   if(await saveRules({...(S.rules||{}),versions:V,recalcs:S.rules?.recalcs||[]})){
     const ids=new Set(shifts.map(x=>x.id));for(const e of S.emps.filter(e=>e.shift&&!ids.has(e.shift)))await saveEmp({...e,shift:shifts[0].id});
@@ -1147,6 +1158,7 @@ function vSettings(){
   <label>يوم الغياب <b>بدون إذن</b> بيتخصم كام يوم؟ (فوري: 2)<input class="in" type="number" step="0.5" data-c="absUn" value="${+c.absUn||2}"></label>
   <label>يوم الجمعة اللي اتشغل بيتحسب كام يوم؟<input class="in" type="number" step="0.25" data-c="friRate" value="${+c.friRate||1.5}"></label>
   <label>التأخير والإضافي بيتحسبوا من إمتى؟<select class="in" data-c="countFrom"><option value="shift" ${c.countFrom!=='limit'?'selected':''}>من ميعاد الوردية (وصل 9:10 والسماح لحد 9:03 ← 10 دقايق تأخير)</option><option value="limit" ${c.countFrom==='limit'?'selected':''}>من بعد السماح بس (وصل 9:10 والسماح لحد 9:03 ← 7 دقايق تأخير)</option></select></label>
+  <label>خصم التأخير والانصراف بدري<select class="in" data-c="lateMode"><option value="tiers" ${c.lateMode!=='pool'?'selected':''}>شرايح فوري (جزء من يوم حسب الدقايق وعدد المرات)</option><option value="pool" ${c.lateMode==='pool'?'selected':''}>نظام الـ${c.allow/60} ساعات في الشهر بس</option></select></label>
   <label>ساعة الإضافي بتتحسب بكام ساعة؟<input class="in" type="number" step="0.05" data-c="otRate" value="${+c.otRate||1}"></label>
   <label>جهاز البصمة — IP<input class="in" data-zk="ip" value="${esc(zkc().ip)}" dir="ltr"></label>
   <label>جهاز البصمة — Port<input class="in" type="number" data-zk="port" value="${esc(zkc().port)}" dir="ltr"></label>
@@ -1260,7 +1272,7 @@ V.addEventListener('change',ev=>{
   if(t.dataset.shd!==undefined){SHDIRTY=true;SHD[+t.dataset.shd][t.dataset.k]=t.value;const b=$('#shsave');if(b){b.classList.add('pri');b.textContent='💾 حفظ التعديلات'}return}
   if(t.dataset.fpmap!==undefined){const e=S.emps.find(y=>y.id===t.value);if(e){saveEmp({...e,fp:t.dataset.fpmap}).then(()=>{sortEmps();render();toast('اتربط '+e.name+' برقم '+t.dataset.fpmap)})}return}
   if(t.dataset.zk){S.cfg.zk={...zkc(),[t.dataset.zk]:t.dataset.zk==='ip'?t.value.trim():+t.value||0};saveCfg();return}
-  if(t.dataset.c){const k=t.dataset.c;S.cfg[k]=k==='off'?[+t.value]:(k==='dateOrder'||k==='countFrom')?t.value:k==='otRate'?(+t.value||1):(k==='leaveDed'||k==='sickDed')?t.value==='1':k==='friRate'?(+t.value||1.5):k==='hoursDay'?(+t.value||10):(k==='absEx'||k==='absUn')?(+t.value||1):+t.value||0;saveCfg();return}
+  if(t.dataset.c){const k=t.dataset.c;S.cfg[k]=k==='off'?[+t.value]:(k==='dateOrder'||k==='countFrom'||k==='lateMode')?t.value:k==='otRate'?(+t.value||1):(k==='leaveDed'||k==='sickDed')?t.value==='1':k==='friRate'?(+t.value||1.5):k==='hoursDay'?(+t.value||10):(k==='absEx'||k==='absUn')?(+t.value||1):+t.value||0;saveCfg();return}
 });
 V.addEventListener('input',ev=>{if(ev.target.id==='q'){S.q=ev.target.value.trim();clearTimeout(S.qt);S.qt=setTimeout(()=>{const p=ev.target.selectionStart;render();const q=$('#q');if(q){q.focus();q.setSelectionRange(p,p)}},250)}});
 
