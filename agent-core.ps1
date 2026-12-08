@@ -192,7 +192,8 @@ function SelfUpdate(){
     if($tpl -is [byte[]]){$tpl=[Text.Encoding]::UTF8.GetString($tpl)}
     $tpl=[string]$tpl;if($tpl.Length -gt 0 -and [int]$tpl[0] -eq 65279){$tpl=$tpl.Substring(1)}
     if($tpl.IndexOf('#CFG#') -lt 0 -or $tpl.IndexOf('function PullDevice') -lt 0){return}
-    $new=($tpl.Replace('#CFG#',$head)) -replace "`r?`n","`r`n"
+    $ci=$tpl.IndexOf('#CFG#');$new=($tpl.Substring(0,$ci)+$head+$tpl.Substring($ci+5)) -replace "`r?`n","`r`n"
+    $pe=$null;$null=[System.Management.Automation.Language.Parser]::ParseInput($new,[ref]$null,[ref]$pe);if($pe -and $pe.Count -gt 0){Log 'update skipped: parse error';return}
     if(($own -replace "`r?`n","`n").TrimStart([char]65279) -ne ($new -replace "`r`n","`n")){[IO.File]::WriteAllText($me,$new,(New-Object Text.UTF8Encoding($true)));Log 'agent updated'}
   }catch{}
 }
