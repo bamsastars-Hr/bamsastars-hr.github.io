@@ -346,7 +346,7 @@ body.locked #helpBtn,body.locked #helpBox{display:none}
 @media print{#helpBtn,#helpBox{display:none!important}}
 
 body.ro #nav a[href="#month"],body.ro #nav a[href="#pay"],body.ro #nav a[href="#staff"],body.ro #nav a[href="#settings"],body.ro [data-x=qadd]{display:none!important}
-body.ro .chip{cursor:default}body.ro .nb{display:none!important}
+body.ro [data-x=addemp]{display:none!important}body.ro .nb{display:none!important}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .head h1{font-size:clamp(26px,3.4vw,40px)}
 .head p{margin:6px 0 0;color:var(--mute)}
@@ -736,7 +736,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const RO_OK=['day','today','goday','dayxlsx','print','pullnow','pullrange','close','logout'];
+const RO_OK=['day','today','goday','dayxlsx','print','pullnow','pullrange','close','logout','emp-day','qperm','pexc','savepermro'];
 const RO_VIEWS=['today','bio'];
 const canPull=()=>OWNER||SESSION?.role==='hr';
 function vLogin(setup){return `<form class="login" id="loginf"><img src="${$('.logo').src}" alt="Basma Stars"><h1>${setup?'أول تشغيل — حساب الأدمن':'تسجيل الدخول'}</h1><p class="mute small" style="text-align:center;margin:0">${setup?'اعمل اليوزر والباسورد بتوعك كأدمن. بعد كده تضيف باقي اليوزرز من الإعدادات.':'برنامج الحضور والانصراف — اليوزر والباسورد بياخدهم من الأدمن'}</p>
@@ -932,6 +932,26 @@ function printReport(dept){
   <div class="rp-f"><span>Human Resources Management</span><span>${new Date().toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'})}</span></div>`;
   document.body.classList.add('rep-on');const off=()=>{document.body.classList.remove('rep-on');window.removeEventListener('afterprint',off)};window.addEventListener('afterprint',off);setTimeout(()=>window.print(),60);
 }
+function permDlg(id){
+  const e=S.emps.find(x=>x.id===id);if(!e)return;const d=S.date,r=rec(d,id)||{},s=stOf(r,d),sh=shiftOf(e,d),half=Math.round(((tm(sh.end)-tm(sh.start)+1440)%1440)/2);
+  DX={id,exc:(r.exc&&r.exc!=='none')?r.exc:'paper'};
+  const Q=[[30,'نص ساعة'],[60,'ساعة'],[120,'ساعتين'],[180,'3 ساعات'],[half,'نص يوم']];
+  openDlg('إذن — '+esc(e.name),`<p class="mute small" style="margin-top:0">${esc(dayLabel(d))} · ${esc(SC[s]?.t||'—')}${r.in?' · حضور '+esc(r.in):''}${r.out?' · انصراف '+esc(r.out):''}</p>
+  <label>مدة الإذن (دقيقة)<input class="in" type="number" min="0" max="720" id="pmin" value="${esc(r.perm||'')}" placeholder="مثلاً 120"></label>
+  <div class="qn" style="margin-top:6px">${Q.map(([m,t])=>`<button type="button" class="btn sm" data-x="qperm" data-v="${m}" data-t="${esc(t)}">${t}</button>`).join('')}</div>
+  <div class="dopts" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px">${['paper','fawry'].map(k=>`<button type="button" class="dopt ${DX.exc===k?'on':''}" style="--c:var(--g)" data-x="pexc" data-v="${k}">${EXC[k]}</button>`).join('')}</div>
+  <label style="display:block;margin-top:10px">السبب / ملاحظة<textarea class="in" id="pnote" rows="2" placeholder="مثلاً: ماشي ساعتين مشوار شخصي">${esc(r.note||'')}</textarea></label>
+  <p class="mute small">إنت بتسجل الإذن بس — الحالة والمواعيد بيغيّرها الـ HR.</p>`,
+  `<button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="savepermro" data-e="${esc(id)}">حفظ الإذن</button>`);
+}
+async function savePermRO(id){
+  const d=S.date,m=+($('#pmin').value||0),note=String($('#pnote').value||'').trim();
+  if(m<0||m>720){toast('مدة الإذن غلط');return}if(!m&&!note){toast('اكتب مدة الإذن أو السبب');return}
+  try{const{data,error}=await SB.rpc('user_add_perm',{p_date:d,p_emp:id,p_perm:m||0,p_exc:DX.exc||'paper',p_note:note});if(error)throw error;
+    const day=S.days[d]||(S.days[d]={recs:{}});day.recs=day.recs||{};day.recs[id]=data;$('#dlg').close();render();toast('اتسجل الإذن ✓')}
+  catch(e){toast(/bad_date/.test(e?.message||'')?'مينفعش تسجل إذن لليوم ده':'مقدرناش نحفظ — جرّب تاني')}
+}
+
 function noteDlg(id){
   const d=S.date,e=S.emps.find(x=>x.id===id),r=rec(d,id)||{};if(!e)return;
   const Q=['اتأخر','إذن تأخير','هييجي الساعة 12','هييجي الساعة 2','غياب بعذر','مأمورية','مشي بدري بإذن','تعبان'];
@@ -1395,7 +1415,10 @@ async function act(b){
   else if(x==='xlsx')doXlsx();
   else if(x==='payxlsx')payXlsx();
   else if(x==='dayxlsx')dayXlsx(b.dataset.dept);
-  else if(x==='emp-day')dayDlg(b.dataset.e);
+  else if(x==='emp-day'){if(RO())permDlg(b.dataset.e);else dayDlg(b.dataset.e)}
+  else if(x==='qperm'){const i=$('#pmin');if(i)i.value=b.dataset.v;const n=$('#pnote');if(n&&!n.value.trim())n.value='إذن '+b.dataset.t}
+  else if(x==='pexc'){DX.exc=b.dataset.v;document.querySelectorAll('[data-x=pexc]').forEach(o=>o.classList.toggle('on',o.dataset.v===DX.exc))}
+  else if(x==='savepermro')savePermRO(b.dataset.e);
   else if(x==='dst'){DX.st=b.dataset.v;{const a=$('#lin'),z=$('#lout');if(a)a.textContent=DX.st==='مأ'?'المأمورية من الساعة':'اتأخر؟ وصل الساعة';if(z)z.textContent=DX.st==='مأ'?'رجع الساعة (سيبه فاضي لو مش معروف)':'مشي بدري؟ مشي الساعة'}document.querySelectorAll('.dopt').forEach(o=>o.classList.toggle('on',o.dataset.v===DX.st));const n=$('#dnote');if(n)n.placeholder=NOTEPH[DX.st]||'ملاحظة';if(NOTEPH[DX.st]&&n&&!n.value)n.focus()}
   else if(x==='dsave')daySave();
   else if(x==='dexc'){DX.exc=b.dataset.v;document.querySelectorAll('[data-x=dexc]').forEach(o=>o.classList.toggle('on',o.dataset.v===DX.exc));$('#paperbox').style.display=DX.exc==='paper'?'':'none'}
