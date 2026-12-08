@@ -1,0 +1,212 @@
+param([int]$days=3)
+#CFG#
+$port=$DEV_PORT;$key=[long]$DEV_KEY
+$LOG=Join-Path $PSScriptRoot 'agent.log'
+$IPF=Join-Path $PSScriptRoot 'device-ip.txt'
+$STAMP=Join-Path $PSScriptRoot 'last-pull.txt'
+$USTAMP=Join-Path $PSScriptRoot 'last-users.txt'
+$UPSTAMP=Join-Path $PSScriptRoot 'last-update.txt'
+$ip=$DEV_IP;try{if(Test-Path $IPF){$t=(Get-Content $IPF -Raw).Trim();if($t -match '^\d+\.\d+\.\d+\.\d+$'){$ip=$t}}}catch{}
+function Log([string]$m){$l=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+'  '+$m;try{if((Test-Path $LOG) -and (Get-Item $LOG).Length -gt 500000){Remove-Item $LOG -Force};Add-Content -Path $LOG -Value $l -Encoding UTF8}catch{};Write-Host $l}
+$ErrorActionPreference='Stop'
+$script:sess=0;$script:rep=65534;$script:st=$null
+$enc=[Text.Encoding]::ASCII
+$TAB=[string][char]9
+function Put16([byte[]]$b,[int]$o,[long]$v){$b[$o]=[byte]($v -band 255);$b[$o+1]=[byte](($v -shr 8) -band 255)}
+function Put32([byte[]]$b,[int]$o,[long]$v){for($k=0;$k -lt 4;$k++){$b[$o+$k]=[byte](($v -shr (8*$k)) -band 255)}}
+function Chk([byte[]]$p){[long]$c=0;$i=0;while($i+1 -lt $p.Length){$c+=[long]$p[$i]+([long]$p[$i+1]*256);if($c -gt 65535){$c-=65535};$i+=2};if($i -lt $p.Length){$c+=[long]$p[$p.Length-1]};while($c -gt 65535){$c-=65535};$c=-($c+1);while($c -lt 0){$c+=65535};return [long]$c}
+function Send([int]$cmd,[byte[]]$data){
+  if($null -eq $data){$data=New-Object byte[] 0}
+  $buf=New-Object byte[] (8+$data.Length)
+  Put16 $buf 0 $cmd;Put16 $buf 4 $script:sess;Put16 $buf 6 $script:rep
+  [Array]::Copy($data,0,$buf,8,$data.Length)
+  $c=Chk $buf
+  $r=$script:rep+1;if($r -ge 65535){$r-=65535}
+  Put16 $buf 2 $c;Put16 $buf 6 $r
+  $top=New-Object byte[] (8+$buf.Length)
+  Put16 $top 0 0x5050;Put16 $top 2 0x7D82;Put32 $top 4 $buf.Length
+  [Array]::Copy($buf,0,$top,8,$buf.Length)
+  $script:st.Write($top,0,$top.Length);$script:st.Flush()
+}
+function ReadN([int]$n){$b=New-Object byte[] $n;$got=0;while($got -lt $n){$k=$script:st.Read($b,$got,$n-$got);if($k -le 0){throw 'CLOSED'};$got+=$k};return ,$b}
+function Recv(){
+  $h=ReadN 8
+  if(([BitConverter]::ToUInt16($h,0) -ne 0x5050) -or ([BitConverter]::ToUInt16($h,2) -ne 0x7D82)){throw 'BADHEADER'}
+  $len=[int][BitConverter]::ToUInt32($h,4)
+  $p=ReadN $len
+  $script:rep=[BitConverter]::ToUInt16($p,6)
+  $d=New-Object byte[] ($len-8);if($len -gt 8){[Array]::Copy($p,8,$d,0,$len-8)}
+  return @{cmd=[int][BitConverter]::ToUInt16($p,0);sess=[int][BitConverter]::ToUInt16($p,4);data=$d}
+}
+function CommKey([long]$k0,[long]$sid){
+  [long]$k=0;for($i=0;$i -lt 32;$i++){if(($k0 -band ([long]1 -shl $i)) -ne 0){$k=($k -shl 1) -bor 1}else{$k=$k -shl 1}}
+  $k=($k+$sid) -band 0xFFFFFFFF
+  $b=New-Object byte[] 4;Put32 $b 0 $k
+  $b[0]=$b[0] -bxor 0x5A;$b[1]=$b[1] -bxor 0x4B;$b[2]=$b[2] -bxor 0x53;$b[3]=$b[3] -bxor 0x4F
+  $tk=50
+  $o=New-Object byte[] 4
+  $o[0]=$b[2] -bxor $tk;$o[1]=$b[3] -bxor $tk;$o[2]=$tk;$o[3]=$b[1] -bxor $tk
+  return ,$o
+}
+function ReadBuffer([int]$cmd,[int]$fct=0){
+  $cs=New-Object byte[] 11;$cs[0]=1;Put16 $cs 1 $cmd;Put32 $cs 3 $fct
+  Send 1503 $cs;$r=Recv
+  if($r.cmd -eq 1501){return ,$r.data}
+  if($r.cmd -ne 2000){throw ('READ '+$r.cmd)}
+  $size=[long][BitConverter]::ToUInt32($r.data,1)
+  $ms=New-Object IO.MemoryStream
+  $start=0;$max=65472
+  while($start -lt $size){
+    $n=[long][Math]::Min([long]$max,[long]($size-$start))
+    $c=New-Object byte[] 8;Put32 $c 0 $start;Put32 $c 4 $n
+    Send 1504 $c;$r=Recv
+    if($r.cmd -eq 1501){$ms.Write($r.data,0,$r.data.Length)}
+    elseif($r.cmd -eq 1500){
+      $need=[long][BitConverter]::ToUInt32($r.data,0);$got=0
+      while($got -lt $need){$q=Recv;if($q.cmd -eq 1501){$ms.Write($q.data,0,$q.data.Length);$got+=$q.data.Length}elseif($q.cmd -eq 2000){break}else{throw ('CHUNK '+$q.cmd)}}
+      if($got -ge $need){try{$null=Recv}catch{}}
+    } else {throw ('CHUNK '+$r.cmd)}
+    $start+=$n
+  }
+  Send 1502 $null;try{$null=Recv}catch{}
+  return ,$ms.ToArray()
+}
+function Dt([long]$t){$s=$t%60;$t=[long][Math]::Floor($t/60);$mi=$t%60;$t=[long][Math]::Floor($t/60);$h=$t%24;$t=[long][Math]::Floor($t/24);$d=$t%31+1;$t=[long][Math]::Floor($t/31);$mo=$t%12+1;$t=[long][Math]::Floor($t/12);$y=$t+2000;return ('{0:0000}-{1:00}-{2:00} {3:00}:{4:00}:{5:00}' -f $y,$mo,$d,$h,$mi,$s)}
+function PullDevice([string]$tip,[string]$from,[string]$to){
+$script:sess=0;$script:rep=65534;$script:st=$null
+$cl=$null
+try{
+  $cl=New-Object Net.Sockets.TcpClient
+  $ar=$cl.BeginConnect($tip,$port,$null,$null)
+  if(-not $ar.AsyncWaitHandle.WaitOne(7000)){throw 'NOREPLY'}
+  $cl.EndConnect($ar)
+  $cl.ReceiveTimeout=20000;$cl.SendTimeout=20000
+  $script:st=$cl.GetStream()
+  Send 1000 $null;$r=Recv;$script:sess=$r.sess
+  if($r.cmd -eq 2005){Send 1102 (CommKey $script:key $script:sess);$r=Recv;if($r.cmd -ne 2000){throw 'AUTH'}}
+  elseif($r.cmd -ne 2000){throw ('CONNECT '+$r.cmd)}
+  $records=0
+  Send 50 $null;$r=Recv
+  $nusers=0
+  if($r.cmd -eq 2000 -and $r.data.Length -ge 80){$records=[BitConverter]::ToInt32($r.data,32);$nusers=[BitConverter]::ToInt32($r.data,16)}
+  $buf=ReadBuffer 13
+  $out=New-Object Collections.Generic.List[string]
+  if($buf.Length -ge 4){
+    $total=[long][BitConverter]::ToUInt32($buf,0)
+    if($records -gt 0 -and ($total % $records) -eq 0){$rs=[int]($total/$records)}elseif($total % 40 -eq 0){$rs=40}elseif($total % 16 -eq 0){$rs=16}else{$rs=8}
+    for($o=4;$o+$rs -le $buf.Length;$o+=$rs){
+      if($rs -eq 40){$uid=$enc.GetString($buf,$o+2,24).Split([char]0)[0];$ts=[BitConverter]::ToUInt32($buf,$o+27)}
+      elseif($rs -eq 16){$uid=[string][BitConverter]::ToUInt32($buf,$o);$ts=[BitConverter]::ToUInt32($buf,$o+4)}
+      else{$uid=[string][BitConverter]::ToUInt16($buf,$o);$ts=[BitConverter]::ToUInt32($buf,$o+3)}
+      $dt=Dt $ts
+      $dd=$dt.Substring(0,10);if($dd -ge $from -and $dd -le $to){$out.Add($uid+$TAB+$dt)}
+    }
+  }
+  $script:users=$null
+  if($script:wantUsers -and $nusers -gt 0){try{
+    $ub=ReadBuffer 9 5;$ul=New-Object Collections.Generic.List[object]
+    if($ub.Length -ge 4){$ut=[long][BitConverter]::ToUInt32($ub,0);$us=72;if(($ut % $nusers) -eq 0){$us=[int]($ut/$nusers)};if($us -ne 72 -and $us -ne 28){$us=72}
+      $u8=New-Object Text.UTF8Encoding($false,$true);$ar=[Text.Encoding]::GetEncoding(1256)
+      for($o=4;$o+$us -le $ub.Length;$o+=$us){
+        if($us -eq 72){$nb=New-Object byte[] 24;[Array]::Copy($ub,$o+11,$nb,0,24);$fid=$enc.GetString($ub,$o+48,24).Split([char]0)[0]}
+        else{$nb=New-Object byte[] 8;[Array]::Copy($ub,$o+8,$nb,0,8);$fid=[string][BitConverter]::ToUInt32($ub,$o+24)}
+        $z=[Array]::IndexOf($nb,[byte]0);if($z -ge 0){$nb=$nb[0..([Math]::Max(0,$z-1))];if($z -eq 0){$nb=@()}}
+        $nm='';if($nb.Count -gt 0){try{$nm=$u8.GetString([byte[]]$nb)}catch{$nm=$ar.GetString([byte[]]$nb)}}
+        if($fid){$ul.Add(@{fp=[string]$fid;name=$nm.Trim()})}
+      }}
+    $script:users=$ul
+  }catch{$script:users=$null}}
+  try{Send 1001 $null;$null=Recv}catch{}
+  $script:rows=$out;$script:recs=$records;$script:err=''
+}catch{
+  $script:rows=$null;$script:err=[string]$_.Exception.Message
+}finally{if($cl){$cl.Close()}}
+}
+
+try{[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12}catch{}
+$HDRS=@{apikey=$SB_KEY}
+function Rpc([string]$fn,$body){
+  $j=$body|ConvertTo-Json -Depth 4 -Compress
+  return Invoke-RestMethod -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/'+$fn) -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec 60
+}
+function MyIPs(){try{return @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName())|Where-Object{$_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('169.254')}|ForEach-Object{$_.ToString()})}catch{return @()}}
+function FindDevice(){
+  $found=@()
+  foreach($me in (MyIPs)){
+    $pre=$me.Substring(0,$me.LastIndexOf('.')+1);$tries=@()
+    for($n=1;$n -le 254;$n++){$a=$pre+$n;if($a -eq $me){continue};$c=New-Object Net.Sockets.TcpClient;$tries+=,@($a,$c,$c.BeginConnect($a,$port,$null,$null))}
+    Start-Sleep -Milliseconds 1500
+    foreach($t in $tries){try{if($t[2].IsCompleted -and $t[1].Connected){$found+=$t[0]}}catch{};try{$t[1].Close()}catch{}}
+  }
+  return $found
+}
+function DoPull([string]$from,[string]$to,[string]$why){
+  $script:wantUsers=$true;try{if(Test-Path $USTAMP){$script:wantUsers=($why -eq 'button') -or (((Get-Date)-[datetime](Get-Content $USTAMP -Raw).Trim()).TotalHours -ge 6)}}catch{}
+  PullDevice $script:ip $from $to
+  if($null -eq $script:rows -and $script:err -eq 'NOREPLY'){
+    $f=@(FindDevice)
+    if($f.Count -gt 0 -and $f[0] -ne $script:ip){Log ('device not at '+$script:ip+', found at '+$f[0]);$script:ip=$f[0];try{Set-Content -Path $IPF -Value $f[0]}catch{};PullDevice $script:ip $from $to}
+  }
+  try{Set-Content -Path $STAMP -Value (Get-Date).ToString('o')}catch{}
+  try{
+    if($null -eq $script:rows){
+      $m='ZKERR '+$script:err+' ip='+$script:ip+' pc='+((MyIPs) -join ',')
+      Log ('ERR device ('+$why+'): '+$m)
+      Rpc 'agent_report' @{p_key=$AGENT_KEY;p_msg=$m;p_new=0}|Out-Null
+    }else{
+      $list=@();foreach($l in $script:rows){$p=$l.Split([char]9);$list+=@{fp=$p[0];ts=$p[1]}}
+      $added=0
+      for($i=0;$i -lt $list.Count;$i+=500){
+        $chunk=@($list[$i..([Math]::Min($i+499,$list.Count-1))])
+        $added+=[int](Rpc 'push_punches' @{p_key=$AGENT_KEY;p_rows=$chunk;p_msg='ok'})
+      }
+      if($script:users -and $script:users.Count -gt 0){try{Rpc 'push_users' @{p_key=$AGENT_KEY;p_rows=@($script:users)}|Out-Null;try{Set-Content -Path $USTAMP -Value (Get-Date).ToString('o')}catch{}}catch{Log ('ERR users: '+$_.Exception.Message)}}
+      Rpc 'agent_report' @{p_key=$AGENT_KEY;p_msg='ok';p_new=$added}|Out-Null
+      Log ('OK ('+$why+') ip='+$script:ip+' device has '+$script:recs+' records; sent '+$list.Count+' from '+$from+' to '+$to+'; new '+$added)
+    }
+  }catch{Log ('ERR upload: '+$_.Exception.Message)}
+}
+$script:ip=$ip;$script:key=$key
+function SelfUpdate(){
+  try{
+    if(Test-Path $UPSTAMP){if(((Get-Date)-[datetime](Get-Content $UPSTAMP -Raw).Trim()).TotalMinutes -lt 30){return}}
+    Set-Content -Path $UPSTAMP -Value (Get-Date).ToString('o')
+    $me=$PSCommandPath;if(-not $me){return}
+    $own=[IO.File]::ReadAllText($me)
+    $a=$own.IndexOf('#CFG-BEGIN');$b=$own.IndexOf('#CFG-END');if($a -lt 0 -or $b -lt $a){return}
+    $head=$own.Substring($a,$b-$a+8)
+    $tpl=(Invoke-WebRequest -UseBasicParsing -Uri ('https://bamsastars-hr.github.io/agent-core.ps1?t='+[DateTime]::Now.Ticks) -TimeoutSec 30).Content
+    if($tpl -is [byte[]]){$tpl=[Text.Encoding]::UTF8.GetString($tpl)}
+    $tpl=[string]$tpl;if($tpl.Length -gt 0 -and [int]$tpl[0] -eq 65279){$tpl=$tpl.Substring(1)}
+    if($tpl.IndexOf('#CFG#') -lt 0 -or $tpl.IndexOf('function PullDevice') -lt 0){return}
+    $new=($tpl.Replace('#CFG#',$head)) -replace "`r?`n","`r`n"
+    if(($own -replace "`r?`n","`n").TrimStart([char]65279) -ne ($new -replace "`r`n","`n")){[IO.File]::WriteAllText($me,$new,(New-Object Text.UTF8Encoding($true)));Log 'agent updated'}
+  }catch{}
+}
+function ApplyCfg($q){try{if($q -and $q.zk){if($q.zk.key -ne $null -and "$($q.zk.key)" -match '^\d+$'){$script:key=[long]$q.zk.key};if("$($q.zk.ip)" -match '^\d+\.\d+\.\d+\.\d+$' -and -not (Test-Path $IPF)){$script:ip=[string]$q.zk.ip}}}catch{}}
+$mtx=New-Object Threading.Mutex($false,'BasmaHRFingerprintAgent')
+$own=$false;try{$own=$mtx.WaitOne(0)}catch{$own=$true}
+if(-not $own){exit}
+try{
+  SelfUpdate
+  $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
+  $due=$true
+  try{if(Test-Path $STAMP){$due=((Get-Date)-[datetime](Get-Content $STAMP -Raw).Trim()).TotalMinutes -ge 10}}catch{$due=$true}
+  $today=(Get-Date).ToString('yyyy-MM-dd')
+  if($q0 -and $q0.go){$due=$false;$f=[string]$q0.from;$t=[string]$q0.to;if($f -notmatch '^\d{4}-\d{2}-\d{2}$'){$f=(Get-Date).AddDays(-3).ToString('yyyy-MM-dd')};if($t -notmatch '^\d{4}-\d{2}-\d{2}$'){$t=$today};DoPull $f $t 'button'}
+  if($days -gt 3 -or $due){DoPull ((Get-Date).AddDays(-$days).ToString('yyyy-MM-dd')) $today 'auto'}
+  if($days -le 3){
+    $end=(Get-Date).AddSeconds(54)
+    while((Get-Date) -lt $end){
+      Start-Sleep -Seconds 4
+      $q=$null;try{$q=Rpc 'agent_poll' @{p_key=$AGENT_KEY}}catch{}
+      ApplyCfg $q
+      if($q -and $q.go){
+        $f=[string]$q.from;$t=[string]$q.to
+        if($f -notmatch '^\d{4}-\d{2}-\d{2}$'){$f=(Get-Date).AddDays(-3).ToString('yyyy-MM-dd')}
+        if($t -notmatch '^\d{4}-\d{2}-\d{2}$'){$t=(Get-Date).ToString('yyyy-MM-dd')}
+        DoPull $f $t 'button'
+      }
+    }
+  }
+}finally{try{$mtx.ReleaseMutex()}catch{}}

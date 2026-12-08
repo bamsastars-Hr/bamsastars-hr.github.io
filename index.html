@@ -12,6 +12,8 @@ $port=$DEV_PORT;$key=[long]$DEV_KEY
 $LOG=Join-Path $PSScriptRoot 'agent.log'
 $IPF=Join-Path $PSScriptRoot 'device-ip.txt'
 $STAMP=Join-Path $PSScriptRoot 'last-pull.txt'
+$USTAMP=Join-Path $PSScriptRoot 'last-users.txt'
+$UPSTAMP=Join-Path $PSScriptRoot 'last-update.txt'
 $ip=$DEV_IP;try{if(Test-Path $IPF){$t=(Get-Content $IPF -Raw).Trim();if($t -match '^\d+\.\d+\.\d+\.\d+$'){$ip=$t}}}catch{}
 function Log([string]$m){$l=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+'  '+$m;try{if((Test-Path $LOG) -and (Get-Item $LOG).Length -gt 500000){Remove-Item $LOG -Force};Add-Content -Path $LOG -Value $l -Encoding UTF8}catch{};Write-Host $l}
 $ErrorActionPreference='Stop'
@@ -54,8 +56,8 @@ function CommKey([long]$k0,[long]$sid){
   $o[0]=$b[2] -bxor $tk;$o[1]=$b[3] -bxor $tk;$o[2]=$tk;$o[3]=$b[1] -bxor $tk
   return ,$o
 }
-function ReadBuffer([int]$cmd){
-  $cs=New-Object byte[] 11;$cs[0]=1;Put16 $cs 1 $cmd
+function ReadBuffer([int]$cmd,[int]$fct=0){
+  $cs=New-Object byte[] 11;$cs[0]=1;Put16 $cs 1 $cmd;Put32 $cs 3 $fct
   Send 1503 $cs;$r=Recv
   if($r.cmd -eq 1501){return ,$r.data}
   if($r.cmd -ne 2000){throw ('READ '+$r.cmd)}
@@ -93,7 +95,8 @@ try{
   elseif($r.cmd -ne 2000){throw ('CONNECT '+$r.cmd)}
   $records=0
   Send 50 $null;$r=Recv
-  if($r.cmd -eq 2000 -and $r.data.Length -ge 80){$records=[BitConverter]::ToInt32($r.data,32)}
+  $nusers=0
+  if($r.cmd -eq 2000 -and $r.data.Length -ge 80){$records=[BitConverter]::ToInt32($r.data,32);$nusers=[BitConverter]::ToInt32($r.data,16)}
   $buf=ReadBuffer 13
   $out=New-Object Collections.Generic.List[string]
   if($buf.Length -ge 4){
@@ -107,6 +110,20 @@ try{
       $dd=$dt.Substring(0,10);if($dd -ge $from -and $dd -le $to){$out.Add($uid+$TAB+$dt)}
     }
   }
+  $script:users=$null
+  if($script:wantUsers -and $nusers -gt 0){try{
+    $ub=ReadBuffer 9 5;$ul=New-Object Collections.Generic.List[object]
+    if($ub.Length -ge 4){$ut=[long][BitConverter]::ToUInt32($ub,0);$us=72;if(($ut % $nusers) -eq 0){$us=[int]($ut/$nusers)};if($us -ne 72 -and $us -ne 28){$us=72}
+      $u8=New-Object Text.UTF8Encoding($false,$true);$ar=[Text.Encoding]::GetEncoding(1256)
+      for($o=4;$o+$us -le $ub.Length;$o+=$us){
+        if($us -eq 72){$nb=New-Object byte[] 24;[Array]::Copy($ub,$o+11,$nb,0,24);$fid=$enc.GetString($ub,$o+48,24).Split([char]0)[0]}
+        else{$nb=New-Object byte[] 8;[Array]::Copy($ub,$o+8,$nb,0,8);$fid=[string][BitConverter]::ToUInt32($ub,$o+24)}
+        $z=[Array]::IndexOf($nb,[byte]0);if($z -ge 0){$nb=$nb[0..([Math]::Max(0,$z-1))];if($z -eq 0){$nb=@()}}
+        $nm='';if($nb.Count -gt 0){try{$nm=$u8.GetString([byte[]]$nb)}catch{$nm=$ar.GetString([byte[]]$nb)}}
+        if($fid){$ul.Add(@{fp=[string]$fid;name=$nm.Trim()})}
+      }}
+    $script:users=$ul
+  }catch{$script:users=$null}}
   try{Send 1001 $null;$null=Recv}catch{}
   $script:rows=$out;$script:recs=$records;$script:err=''
 }catch{
@@ -132,6 +149,7 @@ function FindDevice(){
   return $found
 }
 function DoPull([string]$from,[string]$to,[string]$why){
+  $script:wantUsers=$true;try{if(Test-Path $USTAMP){$script:wantUsers=($why -eq 'button') -or (((Get-Date)-[datetime](Get-Content $USTAMP -Raw).Trim()).TotalHours -ge 6)}}catch{}
   PullDevice $script:ip $from $to
   if($null -eq $script:rows -and $script:err -eq 'NOREPLY'){
     $f=@(FindDevice)
@@ -150,17 +168,35 @@ function DoPull([string]$from,[string]$to,[string]$why){
         $chunk=@($list[$i..([Math]::Min($i+499,$list.Count-1))])
         $added+=[int](Rpc 'push_punches' @{p_key=$AGENT_KEY;p_rows=$chunk;p_msg='ok'})
       }
+      if($script:users -and $script:users.Count -gt 0){try{Rpc 'push_users' @{p_key=$AGENT_KEY;p_rows=@($script:users)}|Out-Null;try{Set-Content -Path $USTAMP -Value (Get-Date).ToString('o')}catch{}}catch{Log ('ERR users: '+$_.Exception.Message)}}
       Rpc 'agent_report' @{p_key=$AGENT_KEY;p_msg='ok';p_new=$added}|Out-Null
       Log ('OK ('+$why+') ip='+$script:ip+' device has '+$script:recs+' records; sent '+$list.Count+' from '+$from+' to '+$to+'; new '+$added)
     }
   }catch{Log ('ERR upload: '+$_.Exception.Message)}
 }
 $script:ip=$ip;$script:key=$key
+function SelfUpdate(){
+  try{
+    if(Test-Path $UPSTAMP){if(((Get-Date)-[datetime](Get-Content $UPSTAMP -Raw).Trim()).TotalMinutes -lt 30){return}}
+    Set-Content -Path $UPSTAMP -Value (Get-Date).ToString('o')
+    $me=$PSCommandPath;if(-not $me){return}
+    $own=[IO.File]::ReadAllText($me)
+    $a=$own.IndexOf('#CFG-BEGIN');$b=$own.IndexOf('#CFG-END');if($a -lt 0 -or $b -lt $a){return}
+    $head=$own.Substring($a,$b-$a+8)
+    $tpl=(Invoke-WebRequest -UseBasicParsing -Uri ('https://bamsastars-hr.github.io/agent-core.ps1?t='+[DateTime]::Now.Ticks) -TimeoutSec 30).Content
+    if($tpl -is [byte[]]){$tpl=[Text.Encoding]::UTF8.GetString($tpl)}
+    $tpl=[string]$tpl;if($tpl.Length -gt 0 -and [int]$tpl[0] -eq 65279){$tpl=$tpl.Substring(1)}
+    if($tpl.IndexOf('#CFG#') -lt 0 -or $tpl.IndexOf('function PullDevice') -lt 0){return}
+    $new=($tpl.Replace('#CFG#',$head)) -replace "`r?`n","`r`n"
+    if(($own -replace "`r?`n","`n").TrimStart([char]65279) -ne ($new -replace "`r`n","`n")){[IO.File]::WriteAllText($me,$new,(New-Object Text.UTF8Encoding($true)));Log 'agent updated'}
+  }catch{}
+}
 function ApplyCfg($q){try{if($q -and $q.zk){if($q.zk.key -ne $null -and "$($q.zk.key)" -match '^\d+$'){$script:key=[long]$q.zk.key};if("$($q.zk.ip)" -match '^\d+\.\d+\.\d+\.\d+$' -and -not (Test-Path $IPF)){$script:ip=[string]$q.zk.ip}}}catch{}}
 $mtx=New-Object Threading.Mutex($false,'BasmaHRFingerprintAgent')
 $own=$false;try{$own=$mtx.WaitOne(0)}catch{$own=$true}
 if(-not $own){exit}
 try{
+  SelfUpdate
   $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
   $due=$true
   try{if(Test-Path $STAMP){$due=((Get-Date)-[datetime](Get-Content $STAMP -Raw).Trim()).TotalMinutes -ge 10}}catch{$due=$true}
@@ -583,6 +619,14 @@ function startApp(){
 
 /* ===== سحب البصمة (برنامج السحب التلقائي) ===== */
 const zkc=()=>({ip:'192.168.1.201',port:4370,key:0,...(S.cfg.zk||{})});
+
+let DEVU=null,DEVT=0;
+async function loadDevUsers(){if(MODE!=='db'||RO()||Date.now()-DEVT<60000)return;DEVT=Date.now();try{const{data}=await SB.from('device_users').select('fp,name');if(data&&data.length){const m={};data.forEach(x=>m[x.fp]=x.name||'');const k=JSON.stringify(m);if(k!==JSON.stringify(DEVU)){DEVU=m;soft()}}}catch(e){}}
+const fpNorm=t=>String(t||'').replace(/[ً-ٰٟ]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[^؀-ۿa-zA-Z0-9 ]/g,' ').toLowerCase().replace(/عبد\s+/g,'عبد').split(/\s+/).filter(w=>w.length>1).map(w=>w.replace(/^ال(?=..)/,''));
+function fpScore(a,b){const A=fpNorm(a),B=fpNorm(b);if(!A.length||!B.length)return 0;const eq=(x,y)=>x===y||(x.length>=3&&y.length>=3&&(x.startsWith(y)||y.startsWith(x)));if(!eq(A[0],B[0]))return 0;let m=0;const used=new Set();for(const x of A){const j=B.findIndex((y,k)=>!used.has(k)&&eq(x,y));if(j>=0){used.add(j);m++}}return m/Math.min(A.length,B.length)}
+function fpSuggest(fps,free){if(!DEVU)return{};const out={},taken=new Set();const cand=[];for(const fp of fps){const nm=DEVU[fp];if(!nm||/^\d+$/.test(nm.trim()))continue;const sc=free.map(e=>[e.id,fpScore(nm,e.name)]).filter(x=>x[1]>=0.5).sort((a,b)=>b[1]-a[1]);if(sc.length&&(sc.length===1||sc[0][1]>sc[1][1]))cand.push([fp,sc[0][0],sc[0][1]])}
+  cand.sort((a,b)=>b[2]-a[2]);for(const[fp,id]of cand){if(taken.has(id))continue;taken.add(id);out[fp]=id}return out}
+async function fpAutoMap(){const sel=[...document.querySelectorAll('select[data-fpmap]')].filter(x=>x.value);let n=0;for(const x of sel){const e=S.emps.find(y=>y.id===x.value);if(e&&!e.fp){await saveEmp({...e,fp:x.dataset.fpmap});n++}}sortEmps();render();toast('اتربط '+n+' موظف ✓')}
 let AGST=null,AGT=0;
 async function agentStatus(){if(MODE!=='db'||Date.now()-AGT<30000)return;AGT=Date.now();try{const{data}=await SB.rpc('agent_status');AGST=data;soft()}catch(e){}}
 let PULLING=false;
@@ -592,7 +636,7 @@ function agentState(){
   return{alive:poll!==null&&poll<=3,poll,done,bad,msg:a.last_msg||'',never:!a.last_seen&&!a.last_poll};
 }
 function pullCard(){
-  if(MODE!=='db')return '';agentStatus();
+  if(MODE!=='db')return '';agentStatus();loadDevUsers();
   const g=agentState();
   const st=g.never?'<span class="tag warn">برنامج السحب لسه متركّبش على أي كمبيوتر</span>':!g.alive?`<span class="tag bad">كمبيوتر السحب مقفول أو مش متوصل بالنت${g.poll!==null?' — آخر ظهور من '+fmtAgo(g.poll):''}</span>`:g.bad?`<span class="tag bad">الكمبيوتر شغال بس ${esc(agentMsg(g.msg))}</span>`:`<span class="tag ok">جاهز — آخر سحب من ${fmtAgo(g.done)}</span>`;
   const un=RO()?[]:unmappedFps();
@@ -600,7 +644,7 @@ function pullCard(){
   <button class="btn pri" data-x="pullnow" ${PULLING?'disabled':''}>${PULLING?'⏳ جاري السحب…':'⟳ سحب البصمة (آخر 3 أيام)'}</button>
   <div class="tools" style="margin-top:10px;align-items:flex-end"><label class="mute small">من يوم<input class="in" type="date" id="pf" value="${todayStr().slice(0,7)}-01"></label><label class="mute small">لحد يوم<input class="in" type="date" id="pt" value="${todayStr()}"></label><button class="btn" data-x="pullrange" ${PULLING?'disabled':''}>⟳ اسحب الفترة دي</button></div>
   ${OWNER?' <button class="btn sm" data-x="agentdl">⬇ تنزيل برنامج السحب (للأدمن)</button>':''}
-  ${un.length?`<h3 style="margin:16px 0 6px">أرقام بصمة مش مربوطة بموظف <span class="tag warn">${un.length}</span></h3><p class="mute small">اختار الموظف لكل رقم — بيتحفظ مرة واحدة بس.</p><div class="scroll"><table><thead><tr><th>رقم البصمة</th><th>عدد البصمات الشهر ده</th><th>الموظف</th></tr></thead><tbody>${un.map(([fp,n])=>`<tr><td class="num"><b>${esc(fp)}</b></td><td class="num">${n}</td><td><select class="in" data-fpmap="${esc(fp)}"><option value="">— اختار —</option>${S.emps.filter(e=>e.active!==false&&!e.fp).map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
+  ${un.length?(()=>{const free=S.emps.filter(e=>e.active!==false&&!e.fp),sg=fpSuggest(un.map(x=>x[0]),free),ns=Object.keys(sg).length;return `<h3 style="margin:16px 0 6px">أرقام بصمة مش مربوطة بموظف <span class="tag warn">${un.length}</span></h3><p class="mute small">${DEVU?'جنب كل رقم اسمه على جهاز البصمة، والبرنامج اقترح الموظف المناسب. راجع ودوس «اعتمد» — أو اختار بإيدك.':'دوس «⟳ سحب البصمة» عشان تنزل أسماء الجهاز ويتعمل اقتراح أوتوماتيك، أو اختار بإيدك.'}</p>${ns?`<button class="btn pri sm" data-x="fpautomap">✓ اعتمد الربط المقترح (${ns})</button>`:''}<div class="scroll" style="margin-top:8px"><table><thead><tr><th>رقم البصمة</th><th>الاسم على الجهاز</th><th>عدد البصمات</th><th>الموظف</th></tr></thead><tbody>${un.map(([fp,n])=>`<tr><td class="num"><b>${esc(fp)}</b></td><td>${esc(DEVU?.[fp]||'—')}</td><td class="num">${n}</td><td><select class="in" data-fpmap="${esc(fp)}" data-sugg="${esc(sg[fp]||'')}"><option value="">— اختار —</option>${free.map(e=>`<option value="${esc(e.id)}" ${sg[fp]===e.id?'selected':''}>${esc(e.name)}${sg[fp]===e.id?' ✓ مقترح':''}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>`})():''}</div>`;
 }
 const fmtAgo=m=>m===null?'—':m<1?'أقل من دقيقة':m<60?m+' دقيقة':m<1440?Math.round(m/60)+' ساعة':Math.round(m/1440)+' يوم';
 const agentMsg=m=>/NOREPLY/.test(m)?'جهاز البصمة مش بيرد (اتأكد إن الجهاز شغال وعلى نفس شبكة الكمبيوتر)':/AUTH/.test(m)?'جهاز البصمة طالب باسورد اتصال':m;
@@ -618,7 +662,7 @@ async function agentDownload(){
   let key='';try{const{data,error}=await SB.rpc('agent_key');if(error)throw error;key=data}catch(e){toast('مقدرناش نجيب مفتاح البرنامج');return}
   const z=zkc(),core=$('#zkcore').textContent;
   const head=["$SB_URL='"+window.SB_URL+"'","$SB_KEY='"+window.SB_KEY+"'","$AGENT_KEY='"+key+"'","$DEV_IP='"+z.ip+"'","$DEV_PORT="+(+z.port||4370),"$DEV_KEY="+(+z.key||0)].join('\r\n');
-  await DL.save({filename:'basma-agent.ps1',data:new Blob(['\ufeff'+core.replace('#CFG#',head).replace(/\r?\n/g,'\r\n')],{type:'text/plain'})});
+  await DL.save({filename:'basma-agent.ps1',data:new Blob(['\ufeff'+core.replace('#CFG#','#CFG-BEGIN\r\n'+head+'\r\n#CFG-END').replace(/\r?\n/g,'\r\n')],{type:'text/plain'})});
   const bat=["@echo off", "chcp 65001 >nul", "set \"DST=C:\\BasmaHR\"", "if not exist \"%DST%\" mkdir \"%DST%\"", "set \"SRC=\"", "for /f \"delims=\" %%F in ('dir /b /o:d \"%~dp0basma-agent*.ps1\" 2^>nul') do set \"SRC=%~dp0%%F\"", "if not defined SRC (echo basma-agent.ps1 was not found next to this file. & pause & exit /b 1)", "echo Installing Basma HR fingerprint agent to %DST% ...", "copy /y \"%SRC%\" \"%DST%\\basma-agent.ps1\" >nul", "echo Set s=CreateObject(\"WScript.Shell\"):s.Run \"powershell -NoProfile -ExecutionPolicy Bypass -File \"\"%DST%\\basma-agent.ps1\"\"\",0,False> \"%DST%\\run-hidden.vbs\"", "schtasks /create /tn \"BasmaHR Fingerprint\" /sc minute /mo 1 /tr \"wscript.exe \\\"%DST%\\run-hidden.vbs\\\"\" /f", "powershell -NoProfile -ExecutionPolicy Bypass -File \"%DST%\\basma-agent.ps1\" -days 40", "echo.", "type \"%DST%\\agent.log\"", "echo.", "echo Done. You can close this window.", "pause"].join('\r\n');
   setTimeout(()=>DL.save({filename:'install-agent.bat',data:new Blob([bat],{type:'text/plain'})}),900);
   openDlg('تركيب برنامج السحب',`<ol class="steps"><li>اتنزل ملفين في Downloads: <b>basma-agent</b> و <b>install-agent</b>. سيبهم مكانهم.</li><li>دبل كليك على <b>install-agent</b> (الأحدث). هو لوحده بينقل البرنامج لـ <b dir="ltr">C:\BasmaHR</b>، ويسحب بصمات آخر 40 يوم، ويشتغل في الخلفية. لو ويندوز قال «Windows protected your PC» دوس More info ← Run anyway.</li><li>استنى لحد ما يكتب <b>Done</b> وارجع هنا دوس «⟳ سحب البصمة».</li></ol><p class="mute small">الكمبيوتر ده لازم يفضل شغال ومتوصل بشبكة الشركة وقت الدوام. لو اتقفل، أول ما يتفتح بيكمّل السحب.</p>`);
@@ -1168,6 +1212,7 @@ async function act(b){
   else if(x==='pullnow'){doPullNow()}
   else if(x==='pullrange'){const f=$('#pf').value,t=$('#pt').value;if(!f||!t||f>t){toast('اختار من يوم ولحد يوم صح');return}doPullNow(f,t)}
   else if(x==='agentdl')agentDownload();
+  else if(x==='fpautomap')fpAutoMap();
   else if(x==='zkinstall'){try{const r=DESKST==='installed'?await DESK.install.open():await DESK.install.request();if(r==='installed'){DESKST='installed';render()}}catch(e){toast('التثبيت مش متاح هنا')}}
   else if(x==='print'){window.print()}
   else if(x==='urole'){try{await roleUser(b.dataset.u);render()}catch(e){toast('مقدرناش نغير دلوقتي')}}
