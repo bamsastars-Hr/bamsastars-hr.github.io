@@ -275,7 +275,7 @@ button{cursor:pointer}
 #rep .rp-k{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:8px 0}#rep .rp-k div{border:1px solid #B7C3D0;border-radius:6px;text-align:center;padding:4px;background:#F7F9FB}#rep .rp-k small{display:block;color:#55606E;font-weight:700;font-size:10px}#rep .rp-k b{font-size:20px}
 #rep .rp-t{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11.5px}#rep .rp-t th{background:#203864;color:#fff;padding:6px;border:1px solid #B7C3D0}#rep .rp-t td{border:1px solid #B7C3D0;padding:5px 6px;text-align:center;overflow-wrap:anywhere}
 #rep .rp-g{break-inside:avoid}#rep .rp-g tr:first-child td{border-top:2px solid #203864}#rep td.nm{text-align:right;font-weight:700}#rep td.nt{text-align:right;color:#8A5A00;font-weight:700}#rep td.tt{font-weight:700;color:#1B2430}#rep td.dp{font-size:15px;font-weight:800;color:#1B2430}
-#rep td.mk.ok{color:#2E7D32;font-size:14px;font-weight:800}#rep td.mk,#rep td.tm{font-weight:700}#rep td.tm.late{background:#E53935;color:#fff}#rep td.tm.wait{color:#8A939C;font-style:italic;font-weight:400}
+#rep td.mk.ok{color:#2E7D32;font-size:14px;font-weight:800}#rep td.mk,#rep td.tm{font-weight:700}#rep td.tm.late{background:#E53935;color:#fff}#rep td.tm.trip{background:#1E63B5;color:#fff}#rep td.mk.trip{color:#1E63B5}#rep td.dp .ic{display:block;margin:0 auto 6px;width:44px;height:44px;line-height:44px;border-radius:50%;background:#fff;font-size:26px;box-shadow:0 1px 3px rgba(0,0,0,.15)}#rep td.tm.wait{color:#8A939C;font-style:italic;font-weight:400}
 #rep .rp-f{display:flex;justify-content:space-between;color:#55606E;font-size:10px;font-weight:700;margin-top:6px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -479,7 +479,7 @@ function verIdx(e,d){const V=RV();let vi=V.length-1;if(d){vi=0;V.forEach((v,i)=>
 const shiftOf=(e,d)=>{const L=RV()[verIdx(e,d)].shifts;return L.find(s=>s.id===e.shift)||L[0]};
 const hhmm=m=>pad(Math.floor(((m%1440)+1440)%1440/60))+':'+pad(((m%60)+60)%60);
 let EMPFP={};
-const rec=(d,id)=>{const m=S.days[d]?.recs?.[id],fp=EMPFP[id],p=fp&&S.punch[d]?.[fp];if(!p)return m;const r={...(m||{})};if(!r.in&&!r.st){const e=S.emps.find(x=>x.id===id),sh=e&&shiftOf(e,d);if(sh?.lateEnd&&tm(p.first)>tm(sh.lateEnd)){r.lateIn=p.first;if(!r.out)r.out=p.last;if(!r.src)r.src='bio';return r}}if(!r.in)r.in=p.first;if(!r.out&&p.n>1&&p.last!==p.first)r.out=p.last;if(!r.src)r.src='bio';return r};
+const rec=(d,id)=>{const m=S.days[d]?.recs?.[id],fp=EMPFP[id],p=fp&&S.punch[d]?.[fp];if(!p)return m;const r={...(m||{})};if(!r.in&&!r.st){const e=S.emps.find(x=>x.id===id),sh=e&&shiftOf(e,d);if(isTripEmp(e)&&tm(p.first)<tm(S.cfg.tripBefore||'08:00')){r.st='مأ';r.autoTrip=1}else if(sh?.lateEnd&&tm(p.first)>tm(sh.lateEnd)){r.lateIn=p.first;if(!r.out)r.out=p.last;if(!r.src)r.src='bio';return r}}if(!r.in)r.in=p.first;if(!r.out&&p.n>1&&p.last!==p.first)r.out=p.last;if(!r.src)r.src='bio';return r};
 const defSt=d=>!d||d>todayStr()?'':isOff(d)?'ر':'غ';
 const stOf=(r,d)=>(r&&(r.st||(r.in?'ح':'')))||defSt(d);
 const isOff=d=>(S.cfg.off||[]).includes(dow(d));
@@ -659,6 +659,7 @@ function startApp(){
 }
 
 /* ===== سحب البصمة (برنامج السحب التلقائي) ===== */
+const isTripEmp=e=>e?(e.trip===undefined?/مندوب|سائق|سواق/.test(e.title||''):!!e.trip):false;
 const pullTimes=()=>{const t=S.cfg?.zk?.times;return Array.isArray(t)&&t.length?t:['10:30','13:00','16:00','20:30']};
 const pullTimesTxt=()=>pullTimes().map(x=>{let[h,m]=x.split(':').map(Number);const pm=h>=12;h=h%12||12;return h+(m?':'+String(m).padStart(2,'0'):'')+(pm?' م':' ص')}).join(' و ');
 const zkc=()=>({ip:'192.168.1.201',port:4370,key:0,...(S.cfg.zk||{})});
@@ -805,9 +806,9 @@ function dayDlg(id){
   openDlg(esc(e.name),`<p class="mute small" style="margin-top:0">${esc(dayLabel(d))} · دوامه ${esc(sh.start)} – ${esc(sh.end)} · ${esc(e.dept||'')}${r.at?` · آخر تسجيل: <b>${esc(r.who||(r.by?nameOf(r.by):(r.src==='bio'?'ملف البصمة':'—')))}</b> ${esc(whenTxt(r.at))}`:''}</p>
   <div class="dopts">${opts.map(([k,t])=>`<button type="button" class="dopt ${s===k?'on':''}" style="--c:${SC[k].c}" data-x="dst" data-v="${k}">${t}</button>`).join('')}</div>
   <form id="df" class="form" style="margin-top:14px">
-  <label>اتأخر؟ وصل الساعة<input class="in" type="time" name="in" value="${esc(r.in||'')}"></label>
+  <label><span id="lin">${s==='مأ'?'المأمورية من الساعة':'اتأخر؟ وصل الساعة'}</span><input class="in" type="time" name="in" value="${esc(r.in||'')}"></label>
   <label>أو دقايق التأخير<input class="in" type="number" min="0" name="lateM" value="${r.lateM!==undefined?esc(r.lateM):''}" placeholder="${c.auto||0}"></label>
-  <label>مشي بدري؟ مشي الساعة<input class="in" type="time" name="out" value="${esc(r.out||'')}"></label>
+  <label><span id="lout">${s==='مأ'?'رجع الساعة (سيبه فاضي لو مش معروف)':'مشي بدري؟ مشي الساعة'}</span><input class="in" type="time" name="out" value="${esc(r.out||'')}"></label>
   <label>إذن (دقيقة)<input class="in" type="number" min="0" name="perm" value="${esc(r.perm||'')}" placeholder="0"></label>
   <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="comp" ${r.comp?'checked':''} style="width:20px;height:20px;flex:none"> الإذن ده بتعويض — هيقعد بعد ميعاد انصرافه بنفس الوقت (الوقت اللي يعوّضه بيتشال من الإذن ومش بيتحسب إضافي)</label>
   <div style="grid-column:1/-1" class="excbox"><b>فيه إذن؟</b> <span class="mute small">(لازم تختار لو فيه غياب أو نص يوم أو أجازة أو تأخير أو انصراف بدري أو إذن)</span>
@@ -850,12 +851,14 @@ function repData(d,dept){
       else if(s==='ر'){mark='راحة';kind='off'}
       else{K.in++;if(s==='ن'){mark='نص يوم';kind='leave'}if(c.late){kind='late';K.late++}}
       if(+r.perm||r.exc==='paper'||r.exc==='fawry')K.perm+=(+r.perm||(['ج','م','مأ','حب'].includes(s)?0:1))?1:0;
-      const N=[];if(r.lateIn&&!r.in)N.push('مفيش بصمة حضور — بصم '+ampm(r.lateIn)+' بس');if(c.late)N.push('متأخر '+hm(c.late));if(c.early&&c.early>(+r.perm||0))N.push('مشي بدري '+hm(c.early));if(+r.perm)N.push('إذن '+hm(+r.perm)+(r.comp?(c.comp?' بتعويض — عوّض '+hm(c.comp):' بتعويض — لسه ماعوّضش'):''));if(r.exc&&r.exc!=='none'&&s!=='ح')N.push(EXC[r.exc]);else if(r.exc==='none'&&s!=='ح')N.push('بدون إذن');if(r.note)N.push(r.note);
-      return{name:e.name,title:e.title||'',mark,kind,in:r.in?ampm(r.in):(wait?'لسه':''),out:r.out?ampm(r.out):'',note:N.join(' — ')}});
+      const N=[];if(s==='مأ')N.push('مأمورية'+(r.in?' من '+ampm(r.in):'')+(r.out?' — رجع '+ampm(r.out):(today?' — لسه ما رجعش':''))+(r.autoTrip?' (بصم بدري)':''));if(r.lateIn&&!r.in)N.push('مفيش بصمة حضور — بصم '+ampm(r.lateIn)+' بس');if(c.late)N.push('متأخر '+hm(c.late));if(c.early&&c.early>(+r.perm||0))N.push('مشي بدري '+hm(c.early));if(+r.perm)N.push('إذن '+hm(+r.perm)+(r.comp?(c.comp?' بتعويض — عوّض '+hm(c.comp):' بتعويض — لسه ماعوّضش'):''));if(r.exc&&r.exc!=='none'&&s!=='ح')N.push(EXC[r.exc]);else if(r.exc==='none'&&s!=='ح')N.push('بدون إذن');if(r.note)N.push(r.note);
+      return{name:e.name,title:e.title||'',mark,kind,in:r.in?ampm(r.in):(wait?'لسه':kind==='trip'?'مأمورية':''),out:r.out?ampm(r.out):'',note:N.join(' — ')}});
     return{dp,color:DEPC[di%DEPC.length],rows}});
   return{G,K,today};
 }
-const KIND={ok:{f:'#FFFFFF',t:'#1B2430'},late:{f:'#FFFFFF',t:'#1B2430',tf:'#E53935',tt:'#FFFFFF'},abs:{f:'#FAD4D8',t:'#B71C1C'},leave:{f:'#F4B183',t:'#5A2C00'},trip:{f:'#A9D18E',t:'#1E4620'},off:{f:'#EEF0F2',t:'#55606E'},wait:{f:'#FFFFFF',t:'#8A939C'}};
+const KIND={ok:{f:'#FFFFFF',t:'#1B2430'},late:{f:'#FFFFFF',t:'#1B2430',tf:'#E53935',tt:'#FFFFFF'},abs:{f:'#FAD4D8',t:'#B71C1C'},leave:{f:'#F4B183',t:'#5A2C00'},trip:{f:'#FFFFFF',t:'#1B2430',tf:'#1E63B5',tt:'#FFFFFF',mk:'#1E63B5'},off:{f:'#EEF0F2',t:'#55606E'},wait:{f:'#FFFFFF',t:'#8A939C'}};
+const DEPICON=dp=>{const t=String(dp||'');return /حرك|عمليات|سائق|سواق/.test(t)?'🚚':/موارد|بشري|^hr$/i.test(t)?'👥':/معاون|خدمات|بوفي/.test(t)?'☕':/مبيعات|بيع/.test(t)?'📈':/حساب|مالي/.test(t)?'🧮':/مخزن|مخازن/.test(t)?'📦':/مشتري/.test(t)?'🛒':/مصنع|انتاج|إنتاج/.test(t)?'🏭':/^it$|تكنولوجيا|نظم|حاسب/i.test(t)?'💻':'🏢'};
+const iconPNG=(em,bg)=>{try{const c=document.createElement('canvas');c.width=c.height=96;const x=c.getContext('2d');x.fillStyle='#FFFFFF';x.beginPath();x.arc(48,48,46,0,7);x.fill();x.strokeStyle=bg;x.lineWidth=4;x.stroke();x.font='58px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(em,48,52);return c.toDataURL('image/png')}catch(e){return null}};
 const ddmmyyyy=d=>d.slice(8)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
 function loadExcelJS(){return window.ExcelJS?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';s.onload=ok;s.onerror=()=>{const t=document.createElement('script');t.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';t.onload=ok;t.onerror=no;document.head.appendChild(t)};document.head.appendChild(s)})}
 async function dayXlsx(dept){
@@ -879,14 +882,16 @@ async function dayXlsx(dept){
       C.forEach((c,j)=>{const x=row.getCell(j+1);if(c.k==='dept')return;x.value=c.k==='i'?n:o[c.k];x.border=box;
         x.font={name:F,size:c.k==='name'?11:10,bold:c.k==='name'||c.k==='in'||c.k==='mark'||c.k==='title',color:{argb:'FF'+K2.t.slice(1)}};
         x.alignment={horizontal:['name','note'].includes(c.k)?'right':'center',vertical:'middle',wrapText:c.k==='note'};
-        if(o.kind!=='ok'&&o.kind!=='late'&&o.kind!=='wait'&&c.k!=='title')x.fill=fill(K2.f);
+        if(!['ok','late','wait','trip'].includes(o.kind)&&c.k!=='title')x.fill=fill(K2.f);
         if(c.k==='title')x.fill=fill(g.color),x.font={name:F,size:10,bold:true,color:{argb:'FF1B2430'}};
-        if(c.k==='in'&&o.kind==='late')x.fill=fill(K2.tf),x.font={name:F,size:10,bold:true,color:{argb:'FFFFFFFF'}};
+        if(c.k==='in'&&(o.kind==='late'||o.kind==='trip'))x.fill=fill(K2.tf),x.font={name:F,size:10,bold:true,color:{argb:'FFFFFFFF'}};if(c.k==='mark'&&o.kind==='trip')x.font={name:F,size:10,bold:true,color:{argb:'FF1E63B5'}};
         if(c.k==='mark'&&o.kind==='ok')x.font={name:F,size:12,bold:true,color:{argb:'FF2E7D32'}};
         if(c.k==='in'&&o.in==='لسه')x.font={name:F,size:10,italic:true,color:{argb:'FF8A939C'}};
         if(c.k==='note'&&o.note)x.font={name:F,size:10,bold:true,color:{argb:'FF8A5A00'}}});
       row.height=o.note&&o.note.length>38?32:22;r++}
-    const dc=ci('dept');ws.mergeCells(r0,dc,r-1,dc);const dcell=ws.getCell(r0,dc);dcell.value=g.dp;dcell.font={name:F,size:14,bold:true,color:{argb:'FF1B2430'}};dcell.fill=fill(g.color);dcell.alignment={horizontal:'center',vertical:'middle',wrapText:true};dcell.border={top:{style:'medium',color:{argb:'FF203864'}},bottom:{style:'medium',color:{argb:'FF203864'}},left:B,right:B};
+    const dc=ci('dept');let hs=[];for(let k=r0;k<r;k++)hs.push(ws.getRow(k).height||22);let H=hs.reduce((a,b)=>a+b,0);if(H<96){const add=(96-H)/hs.length;for(let k=r0;k<r;k++)ws.getRow(k).height=(ws.getRow(k).height||22)+add;hs=hs.map(h=>h+add);H=96}
+    ws.mergeCells(r0,dc,r-1,dc);const dcell=ws.getCell(r0,dc);dcell.value='\n\n'+g.dp;
+    {const png=iconPNG(DEPICON(g.dp),g.color.replace('#','#'));if(png){const imgId=wb.addImage({base64:png,extension:'png'});let y=H/2-44,k=0,acc=0;while(k<hs.length-1&&acc+hs[k]<y){acc+=hs[k];k++}const fr=Math.max(0,Math.min(.95,(y-acc)/hs[k]));ws.addImage(imgId,{tl:{col:dc-1+0.28,row:r0-1+k+fr},ext:{width:46,height:46},editAs:'oneCell'})}}dcell.font={name:F,size:14,bold:true,color:{argb:'FF1B2430'}};dcell.fill=fill(g.color);dcell.alignment={horizontal:'center',vertical:'middle',wrapText:true};dcell.border={top:{style:'medium',color:{argb:'FF203864'}},bottom:{style:'medium',color:{argb:'FF203864'}},left:B,right:B};
   }
   r++;ws.mergeCells(`A${r}:${L}${r}`);const ft=ws.getCell(`A${r}`);ft.value='Human Resources Management   ·   '+new Date().toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'});ft.font={name:F,size:9,bold:true,color:{argb:'FF55606E'}};ft.alignment={horizontal:'center'};
   ws.headerFooter={oddFooter:'&L&8Human Resources Management&R&8صفحة &P من &N'};ws.pageSetup.printTitlesRow='7:7';
@@ -900,7 +905,7 @@ function printReport(dept){
   el.innerHTML=`<div class="rp-top"><b>مجموعة مصانع بسمة للملابس الجاهزة</b><span>إدارة الموارد البشرية · HR@basmastars.com</span><span class="rp-dt">${esc(dayLabel(d))} &nbsp; ${ddmmyyyy(d)}</span></div>
   <div class="rp-k">${M.map(m=>`<div><small>${m[0]}</small><b style="color:${m[2]}">${m[1]}</b></div>`).join('')}</div>
   <table class="rp-t"><colgroup><col style="width:4%"><col style="width:24%"><col style="width:7%"><col style="width:10%">${showOut?'<col style="width:10%">':''}<col style="width:12%"><col style="width:16%"><col></colgroup><thead><tr><th>م</th><th>اسم الموظف</th><th>حالة</th><th>حضور</th>${showOut?'<th>انصراف</th>':''}<th>القسم</th><th>المسمى الوظيفي</th><th>ملاحظات</th></tr></thead>
-  ${G.map(g=>`<tbody class="rp-g">${g.rows.map((o,ix)=>{const K2=KIND[o.kind]||KIND.ok,bg=['ok','late','wait'].includes(o.kind)?'':`background:${K2.f};`;return `<tr style="${bg}color:${K2.t}"><td>${++n}</td><td class="nm">${esc(o.name)}</td><td class="mk ${o.kind}">${esc(o.mark)}</td><td class="tm ${o.kind}">${esc(o.in)}</td>${showOut?`<td class="tm">${esc(o.out)}</td>`:''}${ix===0?`<td class="dp" rowspan="${g.rows.length}" style="background:${g.color}">${esc(g.dp)}</td>`:''}<td class="tt" style="background:${g.color}">${esc(o.title)}</td><td class="nt">${esc(o.note)}</td></tr>`}).join('')}</tbody>`).join('')}</table>
+  ${G.map(g=>`<tbody class="rp-g">${g.rows.map((o,ix)=>{const K2=KIND[o.kind]||KIND.ok,bg=['ok','late','wait'].includes(o.kind)?'':`background:${K2.f};`;return `<tr style="${bg}color:${K2.t}"><td>${++n}</td><td class="nm">${esc(o.name)}</td><td class="mk ${o.kind}">${esc(o.mark)}</td><td class="tm ${o.kind}">${esc(o.in)}</td>${showOut?`<td class="tm">${esc(o.out)}</td>`:''}${ix===0?`<td class="dp" rowspan="${g.rows.length}" style="background:${g.color}"><span class="ic">${DEPICON(g.dp)}</span>${esc(g.dp)}</td>`:''}<td class="tt" style="background:${g.color}">${esc(o.title)}</td><td class="nt">${esc(o.note)}</td></tr>`}).join('')}</tbody>`).join('')}</table>
   <div class="rp-f"><span>Human Resources Management</span><span>${new Date().toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'})}</span></div>`;
   document.body.classList.add('rep-on');const off=()=>{document.body.classList.remove('rep-on');window.removeEventListener('afterprint',off)};window.addEventListener('afterprint',off);setTimeout(()=>window.print(),60);
 }
@@ -1209,6 +1214,7 @@ function empForm(e){
   const f=(k,l,t='text')=>`<label>${l}<input class="in" name="${k}" type="${t}" value="${esc(e[k]??'')}"></label>`;
   openDlg(e.id?'تعديل '+esc(e.name):'موظف جديد',`<form class="form" id="ef">${f('name','الاسم *')}${f('code','كود الموظف')}${f('title','الوظيفة')}<label>القسم *<input class="in" name="dept" list="deptlist" value="${esc(e.dept??'')}" placeholder="اختار القسم أو اكتب قسم جديد"><datalist id="deptlist">${[...new Set(S.emps.map(x=>x.dept).filter(Boolean))].map(d=>`<option value="${esc(d)}">`).join('')}</datalist></label>${f('fp','رقم البصمة','number')}
   <label>الدوام<select class="in" name="shift">${curShifts().map(s=>`<option value="${esc(s.id)}" ${s.id===e.shift?'selected':''}>${esc(s.name)} (${esc(s.start)}–${esc(s.end)})</option>`).join('')}</select></label>
+  <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="trip" ${isTripEmp(e)?'checked':''} style="width:20px;height:20px;flex:none"> مندوب / سواق — لو بصم قبل ${esc(S.cfg.tripBefore||'08:00')} الصبح يتحسب مأمورية لوحده</label>
   <input type="hidden" name="active" value="${e.active===false?'0':'1'}"></form>`,
   `${e.id&&e.active!==false?`<button class="btn" style="color:var(--r);margin-inline-end:auto" data-x="rmemp" data-e="${esc(e.id)}">ساب الشغل / استقال</button>`:''}${e.id&&e.active===false?`<button class="btn" style="margin-inline-end:auto" data-x="backemp" data-e="${esc(e.id)}">رجّعه تاني</button>`:''}${e.id&&canPay()?`<button class="btn" data-x="pickday" data-e="${esc(e.id)}">📅 إذن / مأمورية / غياب ليوم معين</button><button class="btn" data-x="payemp" data-e="${esc(e.id)}">💰 الحساب (سلف، تليفون، تأمين، بدل…)</button>`:''}<button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="saveemp" data-e="${esc(e.id||'')}">حفظ</button>`);
 }
@@ -1288,6 +1294,7 @@ function vSettings(){
   <label>يوم الجمعة اللي اتشغل بيتحسب كام يوم؟<input class="in" type="number" step="0.25" data-c="friRate" value="${+c.friRate||1.5}"></label>
   <label>التأخير والإضافي بيتحسبوا من إمتى؟<select class="in" data-c="countFrom"><option value="shift" ${c.countFrom!=='limit'?'selected':''}>من ميعاد الوردية (وصل 9:10 والسماح لحد 9:03 ← 10 دقايق تأخير)</option><option value="limit" ${c.countFrom==='limit'?'selected':''}>من بعد السماح بس (وصل 9:10 والسماح لحد 9:03 ← 7 دقايق تأخير)</option></select></label>
   <label>خصم التأخير والانصراف بدري<select class="in" data-c="lateMode"><option value="tiers" ${c.lateMode!=='pool'?'selected':''}>شرايح فوري (جزء من يوم حسب الدقايق وعدد المرات)</option><option value="pool" ${c.lateMode==='pool'?'selected':''}>نظام الـ${c.allow/60} ساعات في الشهر بس</option></select></label>
+  <label>المندوبين والسواقين: البصمة قبل الساعة دي تتحسب مأمورية<input class="in" type="time" data-c="tripBefore" value="${esc(c.tripBefore||'08:00')}"></label>
   <label>سماح الانصراف بدري (دقايق) — اللي يمشي قبل الميعاد بالعدد ده أو أقل ميتحسبش<input class="in" type="number" min="0" max="60" data-c="earlyGrace" value="${c.earlyGrace??5}"></label>
   <label>ساعة الإضافي بتتحسب بكام ساعة؟<input class="in" type="number" step="0.05" data-c="otRate" value="${+c.otRate||1.5}"></label>
   <label>مواعيد السحب الأوتوماتيك في اليوم (افصل بينهم بفاصلة)<input class="in" data-zk="times" value="${esc(pullTimes().join('، '))}" dir="ltr" placeholder="10:30, 13:00, 16:00, 20:30"></label>
@@ -1344,7 +1351,7 @@ async function act(b){
   else if(x==='payxlsx')payXlsx();
   else if(x==='dayxlsx')dayXlsx(b.dataset.dept);
   else if(x==='emp-day')dayDlg(b.dataset.e);
-  else if(x==='dst'){DX.st=b.dataset.v;document.querySelectorAll('.dopt').forEach(o=>o.classList.toggle('on',o.dataset.v===DX.st));const n=$('#dnote');if(n)n.placeholder=NOTEPH[DX.st]||'ملاحظة';if(NOTEPH[DX.st]&&n&&!n.value)n.focus()}
+  else if(x==='dst'){DX.st=b.dataset.v;{const a=$('#lin'),z=$('#lout');if(a)a.textContent=DX.st==='مأ'?'المأمورية من الساعة':'اتأخر؟ وصل الساعة';if(z)z.textContent=DX.st==='مأ'?'رجع الساعة (سيبه فاضي لو مش معروف)':'مشي بدري؟ مشي الساعة'}document.querySelectorAll('.dopt').forEach(o=>o.classList.toggle('on',o.dataset.v===DX.st));const n=$('#dnote');if(n)n.placeholder=NOTEPH[DX.st]||'ملاحظة';if(NOTEPH[DX.st]&&n&&!n.value)n.focus()}
   else if(x==='dsave')daySave();
   else if(x==='dexc'){DX.exc=b.dataset.v;document.querySelectorAll('[data-x=dexc]').forEach(o=>o.classList.toggle('on',o.dataset.v===DX.exc));$('#paperbox').style.display=DX.exc==='paper'?'':'none'}
   else if(x==='img'){const g=$('#imgdlg');$('#imgB').innerHTML=`<img data-fid="${esc(b.dataset.id)}" alt="صورة الإذن" style="max-width:100%;border-radius:8px">`;fillImgs($('#imgB'));if(!g.open)g.showModal()}
@@ -1386,7 +1393,7 @@ async function act(b){
     const id=old.id||(code&&!S.emps.some(e=>e.id===code)?code:'E'+Date.now().toString(36));
     const fp=String(f.get('fp')||'').trim();if(fp){const dup=S.emps.find(e=>String(e.fp)===fp&&e.id!==id);if(dup){toast('رقم البصمة ده متسجل لـ '+dup.name);return}}
     const{salary,...oldNoSal}=old;
-    await saveEmp({...oldNoSal,id,name,code,title:String(f.get('title')||'').trim(),dept:String(f.get('dept')||'').trim(),fp,shift:f.get('shift'),active:f.get('active')!=='0',order:old.order??(Math.max(0,...S.emps.map(e=>e.order||0))+1)});
+    await saveEmp({...oldNoSal,id,name,code,title:String(f.get('title')||'').trim(),dept:String(f.get('dept')||'').trim(),fp,shift:f.get('shift'),trip:!!f.get('trip'),active:f.get('active')!=='0',order:old.order??(Math.max(0,...S.emps.map(e=>e.order||0))+1)});
     $('#dlg').close();render();toast('اتحفظ ✓')}
   else if(x==='addshift'){SHD.push({id:'s'+Date.now().toString(36),name:'وردية جديدة',start:'09:00',end:'17:00',lateFrom:'09:03',otFrom:'17:03'});SHDIRTY=true;render()}
   else if(x==='saveshifts')shiftsDlg();
@@ -1411,7 +1418,7 @@ V.addEventListener('change',ev=>{
   if(t.dataset.shd!==undefined){SHDIRTY=true;SHD[+t.dataset.shd][t.dataset.k]=t.value;const b=$('#shsave');if(b){b.classList.add('pri');b.textContent='💾 حفظ التعديلات'}return}
   if(t.dataset.fpmap!==undefined){const e=S.emps.find(y=>y.id===t.value);if(e){saveEmp({...e,fp:t.dataset.fpmap}).then(()=>{sortEmps();render();toast('اتربط '+e.name+' برقم '+t.dataset.fpmap)})}return}
   if(t.dataset.zk){const k=t.dataset.zk;let v;if(k==='times'){v=String(t.value).split(/[,،\s]+/).map(x=>x.trim()).filter(x=>/^\d{1,2}:\d{2}$/.test(x)).map(x=>x.padStart(5,'0')).sort();if(!v.length){toast('اكتب المواعيد كده: 10:30, 13:00, 16:00, 20:30');return}}else v=k==='ip'?t.value.trim():+t.value||0;S.cfg.zk={...zkc(),[k]:v};saveCfg();toast('اتحفظ ✓');return}
-  if(t.dataset.c){const k=t.dataset.c;S.cfg[k]=k==='off'?[+t.value]:(k==='dateOrder'||k==='countFrom'||k==='lateMode')?t.value:k==='otRate'?(+t.value||1.5):(k==='leaveDed'||k==='sickDed')?t.value==='1':k==='friRate'?(+t.value||1.5):k==='hoursDay'?(+t.value||10):k==='earlyGrace'?Math.max(0,Math.min(60,+t.value||0)):(k==='absEx'||k==='absUn')?(+t.value||1):+t.value||0;saveCfg();return}
+  if(t.dataset.c){const k=t.dataset.c;S.cfg[k]=k==='off'?[+t.value]:(k==='dateOrder'||k==='countFrom'||k==='lateMode'||k==='tripBefore')?t.value:k==='otRate'?(+t.value||1.5):(k==='leaveDed'||k==='sickDed')?t.value==='1':k==='friRate'?(+t.value||1.5):k==='hoursDay'?(+t.value||10):k==='earlyGrace'?Math.max(0,Math.min(60,+t.value||0)):(k==='absEx'||k==='absUn')?(+t.value||1):+t.value||0;saveCfg();return}
 });
 V.addEventListener('input',ev=>{if(ev.target.id==='q'){S.q=ev.target.value.trim();clearTimeout(S.qt);S.qt=setTimeout(()=>{const p=ev.target.selectionStart;render();const q=$('#q');if(q){q.focus();q.setSelectionRange(p,p)}},250)}});
 
