@@ -8,8 +8,11 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script type="text/plain" id="zkcore">param([int]$days=3)
 #CFG#
-$ip=$DEV_IP;$port=$DEV_PORT;$key=[long]$DEV_KEY;$from=(Get-Date).AddDays(-$days).ToString('yyyy-MM-dd')
+$port=$DEV_PORT;$key=[long]$DEV_KEY
 $LOG=Join-Path $PSScriptRoot 'agent.log'
+$IPF=Join-Path $PSScriptRoot 'device-ip.txt'
+$STAMP=Join-Path $PSScriptRoot 'last-pull.txt'
+$ip=$DEV_IP;try{if(Test-Path $IPF){$t=(Get-Content $IPF -Raw).Trim();if($t -match '^\d+\.\d+\.\d+\.\d+$'){$ip=$t}}}catch{}
 function Log([string]$m){$l=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+'  '+$m;try{if((Test-Path $LOG) -and (Get-Item $LOG).Length -gt 500000){Remove-Item $LOG -Force};Add-Content -Path $LOG -Value $l -Encoding UTF8}catch{};Write-Host $l}
 $ErrorActionPreference='Stop'
 $script:sess=0;$script:rep=65534;$script:st=$null
@@ -75,10 +78,12 @@ function ReadBuffer([int]$cmd){
   return ,$ms.ToArray()
 }
 function Dt([long]$t){$s=$t%60;$t=[long][Math]::Floor($t/60);$mi=$t%60;$t=[long][Math]::Floor($t/60);$h=$t%24;$t=[long][Math]::Floor($t/24);$d=$t%31+1;$t=[long][Math]::Floor($t/31);$mo=$t%12+1;$t=[long][Math]::Floor($t/12);$y=$t+2000;return ('{0:0000}-{1:00}-{2:00} {3:00}:{4:00}:{5:00}' -f $y,$mo,$d,$h,$mi,$s)}
+function PullDevice([string]$tip,[string]$from){
+$script:sess=0;$script:rep=65534;$script:st=$null
 $cl=$null
 try{
   $cl=New-Object Net.Sockets.TcpClient
-  $ar=$cl.BeginConnect($ip,$port,$null,$null)
+  $ar=$cl.BeginConnect($tip,$port,$null,$null)
   if(-not $ar.AsyncWaitHandle.WaitOne(7000)){throw 'NOREPLY'}
   $cl.EndConnect($ar)
   $cl.ReceiveTimeout=20000;$cl.SendTimeout=20000
@@ -107,29 +112,67 @@ try{
 }catch{
   $script:rows=$null;$script:err=[string]$_.Exception.Message
 }finally{if($cl){$cl.Close()}}
+}
 
 try{[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12}catch{}
 $H=@{apikey=$SB_KEY}
-function Push($rows,[string]$msg){
-  $body=@{p_key=$AGENT_KEY;p_rows=$rows;p_msg=$msg}|ConvertTo-Json -Depth 4 -Compress
-  $bytes=[Text.Encoding]::UTF8.GetBytes($body)
-  return Invoke-RestMethod -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/push_punches') -Headers $H -ContentType 'application/json; charset=utf-8' -Body $bytes -TimeoutSec 60
+function Rpc([string]$fn,$body){
+  $j=$body|ConvertTo-Json -Depth 4 -Compress
+  return Invoke-RestMethod -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/'+$fn) -Headers $H -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec 60
 }
-try{
-  if($null -eq $script:rows){
-    Log ('ERR device: '+$script:err)
-    $null=Push @() ('ZKERR '+$script:err)
-  }else{
-    $list=@();foreach($l in $script:rows){$p=$l.Split([char]9);$list+=@{fp=$p[0];ts=$p[1]}}
-    $added=0
-    if($list.Count -eq 0){$added=[int](Push @() 'ok')}
-    for($i=0;$i -lt $list.Count;$i+=500){
-      $chunk=@($list[$i..([Math]::Min($i+499,$list.Count-1))])
-      $added+=[int](Push $chunk 'ok')
-    }
-    Log ('OK device has '+$script:recs+' records; sent '+$list.Count+' since '+$from+'; new '+$added)
+function MyIPs(){try{return @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName())|Where-Object{$_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('169.254')}|ForEach-Object{$_.ToString()})}catch{return @()}}
+function FindDevice(){
+  $found=@()
+  foreach($me in (MyIPs)){
+    $pre=$me.Substring(0,$me.LastIndexOf('.')+1);$tries=@()
+    for($n=1;$n -le 254;$n++){$a=$pre+$n;if($a -eq $me){continue};$c=New-Object Net.Sockets.TcpClient;$tries+=,@($a,$c,$c.BeginConnect($a,$port,$null,$null))}
+    Start-Sleep -Milliseconds 1500
+    foreach($t in $tries){try{if($t[2].IsCompleted -and $t[1].Connected){$found+=$t[0]}}catch{};try{$t[1].Close()}catch{}}
   }
-}catch{Log ('ERR upload: '+$_.Exception.Message)}
+  return $found
+}
+function DoPull([int]$d,[string]$why){
+  $from=(Get-Date).AddDays(-$d).ToString('yyyy-MM-dd')
+  PullDevice $script:ip $from
+  if($null -eq $script:rows -and $script:err -eq 'NOREPLY'){
+    $f=@(FindDevice)
+    if($f.Count -gt 0 -and $f[0] -ne $script:ip){Log ('device not at '+$script:ip+', found at '+$f[0]);$script:ip=$f[0];try{Set-Content -Path $IPF -Value $f[0]}catch{};PullDevice $script:ip $from}
+  }
+  try{Set-Content -Path $STAMP -Value (Get-Date).ToString('o')}catch{}
+  try{
+    if($null -eq $script:rows){
+      $m='ZKERR '+$script:err+' ip='+$script:ip+' pc='+((MyIPs) -join ',')
+      Log ('ERR device ('+$why+'): '+$m)
+      Rpc 'agent_report' @{p_key=$AGENT_KEY;p_msg=$m;p_new=0}|Out-Null
+    }else{
+      $list=@();foreach($l in $script:rows){$p=$l.Split([char]9);$list+=@{fp=$p[0];ts=$p[1]}}
+      $added=0
+      for($i=0;$i -lt $list.Count;$i+=500){
+        $chunk=@($list[$i..([Math]::Min($i+499,$list.Count-1))])
+        $added+=[int](Rpc 'push_punches' @{p_key=$AGENT_KEY;p_rows=$chunk;p_msg='ok'})
+      }
+      Rpc 'agent_report' @{p_key=$AGENT_KEY;p_msg='ok';p_new=$added}|Out-Null
+      Log ('OK ('+$why+') ip='+$script:ip+' device has '+$script:recs+' records; sent '+$list.Count+' since '+$from+'; new '+$added)
+    }
+  }catch{Log ('ERR upload: '+$_.Exception.Message)}
+}
+$script:ip=$ip
+$mtx=New-Object Threading.Mutex($false,'BasmaHRFingerprintAgent')
+$own=$false;try{$own=$mtx.WaitOne(0)}catch{$own=$true}
+if(-not $own){exit}
+try{
+  $due=$true
+  try{if(Test-Path $STAMP){$due=((Get-Date)-[datetime](Get-Content $STAMP -Raw).Trim()).TotalMinutes -ge 10}}catch{$due=$true}
+  if($days -gt 3 -or $due){DoPull $days 'auto'}
+  if($days -le 3){
+    $end=(Get-Date).AddSeconds(54)
+    while((Get-Date) -lt $end){
+      Start-Sleep -Seconds 4
+      $go=$false;try{$go=[bool](Rpc 'agent_poll' @{p_key=$AGENT_KEY})}catch{}
+      if($go){DoPull 3 'button'}
+    }
+  }
+}finally{try{$mtx.ReleaseMutex()}catch{}}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -416,12 +459,14 @@ function makeDB(){
 }
 const nextMonth=m=>{const[y,mo]=m.split('-').map(Number);const t=new Date(y,mo,1);return t.getFullYear()+'-'+pad(t.getMonth()+1)};
 const PSUB={};
+const PRUN={};
+const refreshPunches=()=>Promise.all(Object.values(PRUN).map(f=>f()));
 function watchPunch(m){
-  if(MODE!=='db'||PSUB[m])return;PSUB[m]=1;
+  if(MODE!=='db'||PRUN[m])return;
   const run=async()=>{try{const all=[];for(let from=0;;from+=1000){const{data,error}=await SB.from('punches').select('fp,ts').gte('day',m+'-01').lt('day',nextMonth(m)+'-01').order('ts').range(from,from+999);if(error)throw error;all.push(...data);if(data.length<1000)break}
     const P={};for(const x of all){const d=String(x.ts).slice(0,10),t=String(x.ts).slice(11,16),o=(P[d]||(P[d]={}))[x.fp]||(P[d][x.fp]={first:t,last:t,n:0});o.n++;if(t<o.first)o.first=t;if(t>o.last)o.last=t}
     const key=all.length+'|'+(all.length?all[all.length-1].ts:'');if(PSUB[m]!==key){for(const d of Object.keys(S.punch))if(d.startsWith(m))delete S.punch[d];Object.assign(S.punch,P);PSUB[m]=key;soft()}}catch(e){}};
-  run();setInterval(()=>{if(document.visibilityState==='visible')run()},60000);
+  PRUN[m]=run;run();setInterval(()=>{if(document.visibilityState==='visible')run()},60000);
 }
 async function boot(){
   route();
@@ -452,26 +497,41 @@ function startApp(){
 const zkc=()=>({ip:'192.168.1.201',port:4370,key:0,...(S.cfg.zk||{})});
 let AGST=null,AGT=0;
 async function agentStatus(){if(MODE!=='db'||Date.now()-AGT<30000)return;AGT=Date.now();try{const{data}=await SB.rpc('agent_status');AGST=data;soft()}catch(e){}}
+let PULLING=false;
+function agentState(){
+  const a=AGST||{},now=a.now?new Date(a.now):new Date(),ago=t=>t?Math.round((now-new Date(t))/60000):null;
+  const poll=ago(a.last_poll),done=ago(a.last_done||a.last_seen),bad=/ERR|NOREPLY|AUTH/i.test(a.last_msg||'');
+  return{alive:poll!==null&&poll<=3,poll,done,bad,msg:a.last_msg||'',never:!a.last_seen&&!a.last_poll};
+}
 function pullCard(){
   if(MODE!=='db')return '';agentStatus();
-  const a=AGST,seen=a?.last_seen?new Date(a.last_seen):null,mins=seen?Math.round((Date.now()-seen)/60000):null;
-  const ok=seen&&mins<=30&&!/ERR|NOREPLY|AUTH/i.test(a.last_msg||'');
-  const st=!seen?'<span class="tag warn">برنامج السحب لسه متشغلش</span>':ok?`<span class="tag ok">شغال — آخر سحب من ${mins<1?'أقل من دقيقة':mins+' دقيقة'}</span>`:`<span class="tag bad">آخر سحب من ${mins} دقيقة${a.last_msg&&a.last_msg!=='ok'?' — '+esc(agentMsg(a.last_msg)):''}</span>`;
+  const g=agentState();
+  const st=g.never?'<span class="tag warn">برنامج السحب لسه متركّبش على أي كمبيوتر</span>':!g.alive?`<span class="tag bad">كمبيوتر السحب مقفول أو مش متوصل بالنت${g.poll!==null?' — آخر ظهور من '+fmtAgo(g.poll):''}</span>`:g.bad?`<span class="tag bad">الكمبيوتر شغال بس ${esc(agentMsg(g.msg))}</span>`:`<span class="tag ok">جاهز — آخر سحب من ${fmtAgo(g.done)}</span>`;
   const un=RO()?[]:unmappedFps();
-  return `<div class="card"><h2>سحب البصمة التلقائي</h2><p style="margin:0 0 8px">${st}</p><p class="mute small">برنامج صغير على كمبيوتر الشركة اللي على شبكة الجهاز (${esc(zkc().ip)}) بيسحب البصمات كل 10 دقايق ويرفعها هنا لوحده. الحضور والانصراف بيظهروا عند الكل من غير ما حد يعمل حاجة.</p>
-  <button class="btn sm" data-x="pullnow">↻ تحديث البصمات دلوقتي</button>${OWNER?' <button class="btn sm" data-x="agentdl">⬇ تنزيل برنامج السحب (للأدمن)</button>':''}
+  return `<div class="card"><h2>سحب البصمة</h2><p style="margin:0 0 8px">${st}</p><p class="mute small">دوس «سحب البصمة» والبصمات تنزل خلال ثواني. وكمان بتتسحب لوحدها كل 10 دقايق طول ما كمبيوتر الشركة مفتوح.</p>
+  <button class="btn pri" data-x="pullnow" ${PULLING?'disabled':''}>${PULLING?'⏳ جاري السحب…':'⟳ سحب البصمة'}</button>${OWNER?' <button class="btn sm" data-x="agentdl">⬇ تنزيل برنامج السحب (للأدمن)</button>':''}
   ${un.length?`<h3 style="margin:16px 0 6px">أرقام بصمة مش مربوطة بموظف <span class="tag warn">${un.length}</span></h3><p class="mute small">اختار الموظف لكل رقم — بيتحفظ مرة واحدة بس.</p><div class="scroll"><table><thead><tr><th>رقم البصمة</th><th>عدد البصمات الشهر ده</th><th>الموظف</th></tr></thead><tbody>${un.map(([fp,n])=>`<tr><td class="num"><b>${esc(fp)}</b></td><td class="num">${n}</td><td><select class="in" data-fpmap="${esc(fp)}"><option value="">— اختار —</option>${S.emps.filter(e=>e.active!==false&&!e.fp).map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
 }
-const agentMsg=m=>/NOREPLY/.test(m)?'الجهاز مش بيرد (اتأكد إن الكمبيوتر والجهاز شغالين وعلى نفس الشبكة)':/AUTH/.test(m)?'الجهاز طالب باسورد اتصال':m;
+const fmtAgo=m=>m===null?'—':m<1?'أقل من دقيقة':m<60?m+' دقيقة':m<1440?Math.round(m/60)+' ساعة':Math.round(m/1440)+' يوم';
+const agentMsg=m=>/NOREPLY/.test(m)?'جهاز البصمة مش بيرد (اتأكد إن الجهاز شغال وعلى نفس شبكة الكمبيوتر)':/AUTH/.test(m)?'جهاز البصمة طالب باسورد اتصال':m;
+async function doPullNow(){
+  if(PULLING)return;PULLING=true;soft();
+  try{const{data:t0,error}=await SB.rpc('request_pull');if(error)throw error;
+    for(let i=0;i<25;i++){await new Promise(r=>setTimeout(r,3000));AGT=0;await agentStatus();const a=AGST||{};
+      if(a.last_done&&new Date(a.last_done)>=new Date(t0)){await refreshPunches();PULLING=false;soft();
+        if(/ERR|NOREPLY|AUTH/i.test(a.last_msg||''))toast('⚠ '+agentMsg(a.last_msg));else toast('تم سحب البصمة ✓ '+(a.last_count?a.last_count+' بصمة جديدة':'مفيش بصمات جديدة'));return}}
+    PULLING=false;soft();toast(agentState().alive?'السحب واخد وقت — هيكمّل لوحده، ارجع بعد دقيقة':'كمبيوتر السحب مقفول دلوقتي — البصمات هتنزل أول ما يتفتح');
+  }catch(e){PULLING=false;soft();toast('مقدرناش نطلب السحب — جرّب تاني')}
+}
 function unmappedFps(){const have=new Set(S.emps.map(e=>String(e.fp||'')).filter(Boolean)),c={};for(const[d,o]of Object.entries(S.punch))if(d.startsWith(S.month)||d.startsWith(S.date.slice(0,7)))for(const[fp,x]of Object.entries(o))if(!have.has(fp))c[fp]=(c[fp]||0)+x.n;return Object.entries(c).sort((a,b)=>+a[0]-+b[0])}
 async function agentDownload(){
   let key='';try{const{data,error}=await SB.rpc('agent_key');if(error)throw error;key=data}catch(e){toast('مقدرناش نجيب مفتاح البرنامج');return}
   const z=zkc(),core=$('#zkcore').textContent;
   const head=["$SB_URL='"+window.SB_URL+"'","$SB_KEY='"+window.SB_KEY+"'","$AGENT_KEY='"+key+"'","$DEV_IP='"+z.ip+"'","$DEV_PORT="+(+z.port||4370),"$DEV_KEY="+(+z.key||0)].join('\r\n');
   await DL.save({filename:'basma-agent.ps1',data:new Blob(['\ufeff'+core.replace('#CFG#',head).replace(/\r?\n/g,'\r\n')],{type:'text/plain'})});
-  const bat=['@echo off','chcp 65001 >nul','cd /d "%~dp0"','echo Installing Basma HR fingerprint agent...','echo Set s=CreateObject("WScript.Shell"):s.Run "powershell -NoProfile -ExecutionPolicy Bypass -File ""%~dp0basma-agent.ps1""",0,False> "%~dp0run-hidden.vbs"','schtasks /create /tn "BasmaHR Fingerprint" /sc minute /mo 10 /tr "wscript.exe \\"%~dp0run-hidden.vbs\\"" /f','powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0basma-agent.ps1" -days 40','echo.','type "%~dp0agent.log"','echo.','echo Done. You can close this window.','pause'].join('\r\n');
+  const bat=['@echo off','chcp 65001 >nul','cd /d "%~dp0"','echo Installing Basma HR fingerprint agent...','echo Set s=CreateObject("WScript.Shell"):s.Run "powershell -NoProfile -ExecutionPolicy Bypass -File ""%~dp0basma-agent.ps1""",0,False> "%~dp0run-hidden.vbs"','schtasks /create /tn "BasmaHR Fingerprint" /sc minute /mo 1 /tr "wscript.exe \\"%~dp0run-hidden.vbs\\"" /f','powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0basma-agent.ps1" -days 40','echo.','type "%~dp0agent.log"','echo.','echo Done. You can close this window.','pause'].join('\r\n');
   setTimeout(()=>DL.save({filename:'install-agent.bat',data:new Blob([bat],{type:'text/plain'})}),900);
-  openDlg('تركيب برنامج السحب',`<ol class="steps"><li>اتنزل ملفين: <b>basma-agent.ps1</b> و <b>install-agent.bat</b>. حطهم الاتنين في فولدر واحد ثابت على كمبيوتر الشركة اللي على شبكة الجهاز، مثلاً <b dir="ltr">C:\\BasmaHR</b>.</li><li>دبل كليك على <b>install-agent.bat</b>. هيسحب بصمات آخر 40 يوم أول مرة، ويتسجل إنه يشتغل لوحده كل 10 دقايق.</li><li>ارجع هنا بعد دقيقة — هتلاقي «شغال» والحضور نازل. لو فيه أرقام بصمة جديدة اربطها بالموظفين.</li></ol><p class="mute small">الكمبيوتر ده لازم يفضل شغال ومتوصل بشبكة الشركة وقت الدوام. لو اتقفل، أول ما يتفتح بيكمّل السحب.</p>`);
+  openDlg('تركيب برنامج السحب',`<ol class="steps"><li>اتنزل ملفين: <b>basma-agent.ps1</b> و <b>install-agent.bat</b>. حطهم الاتنين في فولدر واحد ثابت على كمبيوتر الشركة اللي على شبكة الجهاز، مثلاً <b dir="ltr">C:\\BasmaHR</b>.</li><li>دبل كليك على <b>install-agent.bat</b>. هيسحب بصمات آخر 40 يوم أول مرة، ويشتغل بعد كده لوحده في الخلفية، ويستجيب لزرار «سحب البصمة» خلال ثواني.</li><li>ارجع هنا بعد دقيقة — هتلاقي «شغال» والحضور نازل. لو فيه أرقام بصمة جديدة اربطها بالموظفين.</li></ol><p class="mute small">الكمبيوتر ده لازم يفضل شغال ومتوصل بشبكة الشركة وقت الدوام. لو اتقفل، أول ما يتفتح بيكمّل السحب.</p>`);
 }
 
 /* ===== الدخول ===== */
@@ -547,7 +607,7 @@ function vToday(){
   return `<div class="head"><div><h1>${esc(dayLabel(d))}</h1><p>${off?'يوم الراحة الأسبوعية — الكل راحة إلا اللي تسجله شغال (الجمعة بيوم ونص).':fut?'يوم لسه مجاش.':'الكل غياب لحد ما البصمة توصل من الجهاز (بتتحدث لوحدها كل 10 دقايق) — اللي له بصمة بيتحوّل حاضر بمواعيده. اضغط على الموظف لو محتاج تسجل حاجة بإيدك (مأمورية، أجازة، إذن، سبب الغياب…).'}</p></div>
   <div class="daynav"><button class="btn sm" data-x="day" data-n="-1" aria-label="اليوم السابق">→ السابق</button><input class="in" type="date" id="dpick" value="${d}"><button class="btn sm" data-x="day" data-n="1" aria-label="اليوم التالي">التالي ←</button>${d!==todayStr()?'<button class="btn sm" data-x="today">النهارده</button>':''}</div></div>
   <div class="kpis"><div class="kpi g"><b>${st.ح}</b><span>حاضر من ${st.n}</span></div><div class="kpi a"><b>${st.late}</b><span>متأخر · ${hm(st.lateMin)}</span></div><div class="kpi r"><b>${st.غ}</b><span>غياب</span></div><div class="kpi b"><b>${st.leave}</b><span>أجازة ومرضي</span></div><div class="kpi"><b>${st.ex}</b><span>تسجيلات النهارده</span></div></div>
-  <div class="tools"><select class="in" id="dept" style="flex:0 1 220px">${deptOpts(S.dept)}</select><input class="in" id="q" placeholder="ابحث باسم…" value="${esc(S.q)}"><button class="btn pri" data-x="qadd">+ تسجيل حالة</button><button class="btn" data-x="dayxlsx" data-dept="">⬇ Excel اليوم (كل الأقسام)</button><button class="btn" data-x="print">🖨 طباعة / PDF</button></div>
+  <div class="tools"><select class="in" id="dept" style="flex:0 1 220px">${deptOpts(S.dept)}</select><input class="in" id="q" placeholder="ابحث باسم…" value="${esc(S.q)}"><button class="btn pri" data-x="qadd">+ تسجيل حالة</button>${MODE==='db'?`<button class="btn pri" data-x="pullnow" ${PULLING?'disabled':''}>${PULLING?'⏳ جاري السحب…':'⟳ سحب البصمة'}</button>`:''}<button class="btn" data-x="dayxlsx" data-dept="">⬇ Excel اليوم (كل الأقسام)</button><button class="btn" data-x="print">🖨 طباعة / PDF</button></div>
   <div class="depts">${cards}</div>`;
 }
 function chipHtml(e,d){
@@ -969,7 +1029,7 @@ async function act(b){
   else if(x==='uadd'){const f=new FormData($('#uf'));b.disabled=true;try{if(await addUser(String(f.get('name')||'').trim(),String(f.get('u')||'').trim(),String(f.get('p')||''),f.get('role')||'user'))toast('اتضاف اليوزر ✓ — ادّيله اليوزر والباسورد');}catch(e){toast('مقدرناش نضيف دلوقتي')}b.disabled=false;render()}
   else if(x==='upw'){openDlg('تغيير باسورد '+esc(b.dataset.u),`<label class="mute small">الباسورد الجديد<input class="in" id="npw" type="text" autocomplete="off"></label>`,`<button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="upw2" data-u="${esc(b.dataset.u)}">حفظ</button>`)}
   else if(x==='upw2'){try{if(await setPass(b.dataset.u,$('#npw').value)){$('#dlg').close();toast('اتغير الباسورد ✓');render()}}catch(e){toast('مقدرناش نغير دلوقتي')}}
-  else if(x==='pullnow'){PSUB[S.month]=PSUB[S.month]?1:0;for(const k in PSUB)PSUB[k]=0;watchPunch(S.month);watchPunch(S.date.slice(0,7));AGT=0;agentStatus();toast('جاري التحديث…')}
+  else if(x==='pullnow'){doPullNow()}
   else if(x==='agentdl')agentDownload();
   else if(x==='zkinstall'){try{const r=DESKST==='installed'?await DESK.install.open():await DESK.install.request();if(r==='installed'){DESKST='installed';render()}}catch(e){toast('التثبيت مش متاح هنا')}}
   else if(x==='print'){window.print()}
