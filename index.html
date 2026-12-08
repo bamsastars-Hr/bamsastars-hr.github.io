@@ -517,7 +517,7 @@ const HELP=[
  {q:'أول بصمة وآخر بصمة بيتحسبوا إزاي؟',k:'اول اخر بصمه مرتين كذا مره حضور انصراف يوم 12 بالليل',r:'all',a:'لو الموظف بصم كذا مرة في اليوم: أول بصمة = حضور، وآخر بصمة = انصراف.\nاليوم بيبدأ 12 بالليل وبيخلص 12 بالليل.'},
  {q:'إزاي أطلّع Excel اليوم أو PDF للجروب؟',k:'اكسيل excel شيت تنزيل pdf طباعه اطبع جروب واتساب ابعت',r:'all',a:'من شاشة «اليوم»: «⬇ Excel اليوم (كل الأقسام)» بيطلّع ملف فيه ورقة لكل قسم بمواعيد الحضور والانصراف والأسباب.\nولو عايز PDF: دوس «🖨 طباعة / PDF» واختار «Save as PDF».\nوكل قسم ليه زرار Excel لوحده جنب اسمه.'},
  {q:'إزاي أسجّل غياب أو إذن أو أجازة لموظف؟',k:'تسجيل سجل غياب اذن اجازه مرضي ماموريه نص يوم حاله سبب موظف',r:'hr',a:'دوس على اسم الموظف في شاشة «اليوم» (أو «+ تسجيل حالة» ← القسم ← الموظف).\nاختار الحالة (غياب، إذن، أجازة، مرضي، مأمورية، نص يوم…) واكتب السبب.\nالبرنامج هيسألك «فيه إذن؟»: بدون إذن / طلب على فوري / إذن ورقي.'},
- {q:'الإذن الورقي بيترفع إزاي؟',k:'ورقي ورقه صوره صور ارفع اذن مكتوب',r:'hr',a:'لما تختار «إذن ورقي» هيظهر زرار تصوير/رفع صورة. صوّر الورقة بالموبايل أو اختار الصورة، وهتتحفظ مع اليوم. والأدمن يقدر يشوفها بعدين في التقارير.'},
+ {q:'الإذن الورقي بيتسجل إزاي؟',k:'ورقي ورقه صوره صور ارفع اذن مكتوب موافقه',r:'hr',a:'اختار «إذن ورقي» وخلاص — ده معناه إن الإذن متوافق عليه والورقة موجودة عند الـ HR. مفيش رفع صور.'},
  {q:'الغياب بيتخصم كام يوم؟',k:'غياب خصم يوم يومين بدون اذن باذن',r:'hr',a:'حسب فوري: الغياب بإذن بيتخصم يوم، والغياب بدون إذن بيتخصم يومين.\nعشان كده البرنامج بيسأل «فيه إذن؟» مع كل غياب.'},
  {q:'التأخير بيتحسب إزاي؟',k:'تاخير تاخر متاخر اتاخر بيتحسب دقايق 4 ساعات اربع اذن مدفوع سماح',r:'hr',a:'كل وردية ليها «التأخير من». لو الموظف وصل بعده، التأخير بيتحسب من ميعاد الوردية نفسه.\nمثال: وردية 9، والتأخير من 9:21 ← اللي يوصل 9:21 يتحسب عليه 21 دقيقة.\nالتأخير + الانصراف بدري + الأذونات بيتجمعوا من الـ4 ساعات المدفوعة في الشهر، واللي يزيد بيتخصم.'},
  {q:'الإضافي بيتحسب إزاي؟',k:'اضافي اوفر تايم overtime ساعات زياده بعد الميعاد',r:'hr',a:'كل وردية ليها «الإضافي من». لو آخر بصمة كانت بعده، الإضافي بيتحسب من نهاية الوردية.\nمثال: وردية لحد 7، والإضافي من 7:03، ومشي 8:00 ← ساعة إضافي.\nساعات الإضافي بتظهر في «مؤثرات المرتبات» وشيت الـ Excel. والجمعة مش بيتحسب فيها إضافي لأنها بيوم ونص.'},
@@ -719,7 +719,7 @@ function dayDlg(id){
   <label>إذن (دقيقة)<input class="in" type="number" min="0" name="perm" value="${esc(r.perm||'')}" placeholder="0"></label>
   <div style="grid-column:1/-1" class="excbox"><b>فيه إذن؟</b> <span class="mute small">(لازم تختار لو فيه غياب أو نص يوم أو أجازة أو تأخير أو انصراف بدري أو إذن)</span>
   <div class="dopts" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px">${Object.entries(EXC).map(([k,t])=>`<button type="button" class="dopt ${DX.exc===k?'on':''}" style="--c:${k==='none'?'var(--r)':'var(--g)'}" data-x="dexc" data-v="${k}">${t}</button>`).join('')}</div>
-  <div id="paperbox" style="margin-top:10px;${DX.exc==='paper'?'':'display:none'}"><label class="btn sm">📎 ارفق صورة الإذن<input type="file" id="dimg" accept="image/*,application/pdf" hidden></label> <span class="mute small" id="imgmsg">صوّر الورقة بالموبايل أو اختار الصورة</span><div class="thumbs" id="thumbs">${thumbs(DX.imgs)}</div></div></div>
+  <div id="paperbox" style="margin-top:10px;${DX.exc==='paper'?'':'display:none'}"><span class="mute small">✓ الإذن الورقي متوافق عليه وموجود عند الـ HR — مش محتاج صورة.</span></div></div></div>
   <label style="grid-column:1/-1">السبب / ملاحظة<input class="in" name="note" id="dnote" value="${esc(r.note||'')}" placeholder="${esc(NOTEPH[s]||'مثلاً: إذن شخصي، زحمة، مأمورية للمنصورة…')}"></label></form>`,
   `<button class="btn" data-x="dmonth">كشف الشهر</button><button class="btn" data-x="dclear">مسح التسجيل</button><button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="dsave">حفظ</button>`);
 }
@@ -739,7 +739,6 @@ function daySave(){
   const p={st:DX.st===def?'':DX.st,in:f.get('in')||'',out:f.get('out')||'',lateM:f.get('lateM')===''?'':+f.get('lateM'),perm:f.get('perm')===''?'':+f.get('perm'),note:String(f.get('note')||'').trim()};
   const old=rec(d,DX.id)||{},e=S.emps.find(x=>x.id===DX.id),tmp={...old,...p,exc:DX.exc,imgs:DX.imgs};
   if(needsExc(e,tmp,d)&&!DX.exc){toast('اختار: بإذن ولا بدون إذن؟');document.querySelector('.excbox')?.scrollIntoView({block:'center'});return}
-  if(DX.exc==='paper'&&!DX.imgs.length&&AS){toast('ارفق صورة الإذن الورقي');return}
   setRec(d,DX.id,{...p,exc:DX.exc||'',imgs:DX.imgs.length?DX.imgs:'',src:old.src});$('#dlg').close();render();toast('اتسجل ✓');
 }
 async function dayXlsx(dept){
@@ -915,7 +914,7 @@ function empDlg(id){
 function reasonsCard(rows){
   const L=[];let blank=0;for(const o of rows)for(const c of o.cells){if(!c.r){if(c.s==='غ')blank++;continue}const r=c.r;if(['غ','ن','ج','م','مأ'].includes(c.s)||+r.perm||r.note||c.late||r.exc)L.push({o,c,r})}
   L.sort((a,b)=>a.c.d.localeCompare(b.c.d));
-  return `<div class="card"><h2>الغياب والأذونات بأسبابها</h2><p class="mute small">كل يوم اتسجل فيه غياب أو أجازة أو نص يوم أو تأخير أو إذن، وبإذن ولا لأ، مع صورة الإذن. ${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length?`<span class="tag warn">${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length} لسه مش محدد بإذن ولا لأ</span>`:''} ${blank?`<span class="tag bad">${blank} يوم غياب من غير بصمة ولا تسجيل</span>`:''}</p>
+  return `<div class="card"><h2>الغياب والأذونات بأسبابها</h2><p class="mute small">كل يوم اتسجل فيه غياب أو أجازة أو نص يوم أو تأخير أو إذن، وبإذن ولا لأ. ${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length?`<span class="tag warn">${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length} لسه مش محدد بإذن ولا لأ</span>`:''} ${blank?`<span class="tag bad">${blank} يوم غياب من غير بصمة ولا تسجيل</span>`:''}</p>
   ${L.length?`<div class="scroll" style="max-height:380px;overflow:auto"><table class="stack"><thead><tr><th>اليوم</th><th>الموظف</th><th>الحالة</th><th>إذن (د)</th><th>بإذن؟</th><th>السبب / الملاحظة</th><th>سجّله</th></tr></thead><tbody>${L.map(x=>`<tr><td><button class="btn sm" style="border:0;min-height:0;padding:0" data-x="goday" data-d="${x.c.d}">${esc(DAYN[dow(x.c.d)])} ${+x.c.d.slice(8)}</button></td><td>${esc(x.o.e.name)}</td><td>${x.c.s?`<i class="dot" style="--c:${SC[x.c.s]?.c}">${esc(x.c.s)}</i> ${esc(SC[x.c.s]?.t||'')}`:''}</td><td class="num">${+x.r.perm?x.r.perm+' د':''}</td><td>${x.r.exc?esc(EXC[x.r.exc]):'<span class="tag warn">مش محدد</span>'}${thumbs(x.r.imgs)?'<div class="thumbs">'+thumbs(x.r.imgs)+'</div>':''}</td><td>${x.r.note?esc(x.r.note):'<span class="mute">—</span>'}</td><td class="small">${esc(x.r.who||(x.r.by?nameOf(x.r.by):x.r.src==='bio'?'البصمة':''))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">مفيش غياب ولا أذونات مسجلة الشهر ده.</p>'}</div>`;
 }
 
@@ -1080,7 +1079,7 @@ function vSettings(){
   return `<div class="head"><div><h1>الإعدادات والشرح</h1><p>كل حاجة هنا بتتظبط مرة واحدة. والشرح تحت لأي حد جديد هيمسك الشغل.</p></div></div>
   <div class="card"><h2>إزاي تشتغل كل يوم (٥ دقايق)</h2><ol class="steps">
   <li><b>كل يوم:</b> دوس «⟳ سحب البصمة» في شاشة «اليوم» (أو سيبها، بتتسحب لوحدها كل 10 دقايق). اللي بصم بيتحوّل حاضر: أول بصمة في اليوم حضور وآخر بصمة انصراف، والتأخير والإضافي بيتحسبوا لوحدهم حسب الوردية. اليوم بيبدأ 12 بالليل وبيخلص 12 بالليل.</li>
-  <li><b>الإذن:</b> أي غياب أو نص يوم أو أجازة أو تأخير أو انصراف بدري، البرنامج بيسألك: <b>بدون إذن</b> ولا <b>طلب على فوري</b> ولا <b>إذن ورقي</b>. لو ورقي صوّر الورقة وارفعها. الغياب بإذن بيتخصم يوم، وبدون إذن يومين.</li>
+  <li><b>الإذن:</b> أي غياب أو نص يوم أو أجازة أو تأخير أو انصراف بدري، البرنامج بيسألك: <b>بدون إذن</b> ولا <b>طلب على فوري</b> ولا <b>إذن ورقي</b>. لو ورقي يبقى متوافق عليه والورقة عند الـ HR. الغياب بإذن بيتخصم يوم، وبدون إذن يومين.</li>
   <li><b>اللي مبيبصمش:</b> من «اليوم» اضغط على اسم الموظف أو «+ تسجيل حالة» (القسم ← الموظف): مأمورية، سفر، أجازة، مرضي، نص يوم، إذن، أو اكتب سبب الغياب. المندوب اللي اشتغل الجمعة سجّله «حاضر» يوم الجمعة وهيتحسب يوم ونص.</li>
   <li><b>آخر اليوم:</b> كل قسم يضغط <b>⬇ Excel</b> اللي جنب اسم القسم ويبعته، أو «Excel اليوم (كل الأقسام)» يطلع ملف فيه ملخص الأقسام وورقة لكل قسم.</li>
   <li><b>لو اتغيّر ميعاد وردية:</b> من «الإعدادات ← الورديات» عدّل «التأخير من» أو «الإضافي من» واحفظ من تاريخ معيّن. ولو عايز تطبّقه على أيام فاتت دوس «↻ إعادة احتساب» واختار الفترة وكل الموظفين أو موظف واحد.</li>
