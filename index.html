@@ -499,6 +499,16 @@ function watchPunch(m){
   PRUN[m]=run;run();setInterval(()=>{if(document.visibilityState==='visible')run()},60000);
 }
 
+
+async function fullBackup(){
+  toast('جاري تجهيز النسخة الكاملة…');
+  try{const get=async(t,cols,ord)=>{const all=[];for(let f=0;;f+=1000){const{data,error}=await SB.from(t).select(cols).order(ord).range(f,f+999);if(error)throw error;all.push(...data);if(data.length<1000)break}return all};
+    const docs=await get('docs','path,coll,month,data,updated_at,updated_by','path'),punches=await get('punches','fp,ts','ts');
+    const out=JSON.stringify({app:'basma-hr',at:new Date().toISOString(),docs,punches});
+    await DL.save({filename:'نسخة كاملة حضور بسمة '+todayStr()+'.json',data:new Blob([out],{type:'application/json'})});
+    toast('اتنزّلت النسخة الكاملة ✓ ('+docs.length+' سجل، '+punches.length+' بصمة)');
+  }catch(e){toast('مقدرناش نعمل النسخة دلوقتي — جرّب تاني')}
+}
 /* ===== المساعد ===== */
 const HELP=[
  {q:'إزاي أسحب البصمة؟',k:'سحب اسحب البصمه بصمات تنزل نزل تحديث الجهاز حضور ظهر',r:'all',a:'دوس «⟳ سحب البصمة» في شاشة «اليوم» أو «البصمة». في خلال ثواني يطلعلك «تم سحب البصمة ✓» والحضور ينزل.\nوكمان البصمة بتتسحب لوحدها كل 10 دقايق طول ما كمبيوتر الشركة مفتوح.'},
@@ -520,6 +530,7 @@ const HELP=[
  {q:'إزاي أعدّل كود موظف؟',k:'كود موظف تعديل غلط مش مظبوط',r:'hr',a:'«الموظفين» ← دوس على الموظف ← خانة «كود الموظف» ← حفظ.\nلو الكود متسجل لحد تاني، البرنامج هيرفض ويقولك مين.'},
  {q:'مؤثرات المرتبات وشيت الرواتب؟',k:'مرتبات مؤثرات رواتب شيت سلف تليفون موديلات تامين جزاءات عموله بدل',r:'hr',a:'«مؤثرات المرتبات»: الغياب والتأخير والجمعة والإضافي بيتحسبوا لوحدهم، والرقم الرمادي ممكن تكتب فوقه. والسلف والتليفون والموديلات والتأمين والجزاءات بتتكتب بإيدك.\n«⬇ شيت المرتبات Excel» بيطلّع نفس شكل كشف الحاج محسن من غير رواتب، وصاحب الشركة بيكتب الرواتب في ورقة «راتب أساسي موظفين» والكشف كله بيتحسب.'},
  {q:'إزاي أضيف يوزر أو أغيّر باسورد؟',k:'يوزر مستخدم باسورد كلمه سر اضيف اوقف وقف حساب hr',r:'admin',a:'الإعدادات والشرح ← «اليوزرز والباسوردات».\nتضيف يوزر (الاسم + اليوزر + الباسورد + الصلاحية)، أو تغيّر الباسورد، أو توقّفه. اللي يتوقف بيخرج خلال دقيقة.\nالصلاحيات: أدمن (كل حاجة) · HR (الشغل كله إلا القواعد واليوزرز) · مستخدم (سحب البصمة وExcel اليوم بس).'},
+ {q:'إزاي آخد نسخة احتياطية؟',k:'نسخه احتياطيه باك اب backup حفظ بيانات ضياع سيرفر',r:'admin',a:'الإعدادات والشرح ← «⬇ تنزيل نسخة احتياطية كاملة». بينزّل ملف فيه كل البيانات والبصمات.\nخدها أول كل شهر واحفظها على الكمبيوتر وجوجل درايف.'},
  {q:'نسيت الباسورد؟',k:'نسيت باسورد مش عارف ادخل دخول',r:'all',a:'كلّم الأدمن، هو اللي يغيّرلك الباسورد من «اليوزرز والباسوردات».'},
  {q:'أفتح البرنامج على الموبايل إزاي؟',k:'موبايل تليفون ابلكيشن تطبيق شاشه رئيسيه ايفون اندرويد',r:'all',a:'افتح نفس اللينك على الموبايل.\nأندرويد: النقط التلاتة ← «Add to Home screen».\nآيفون: زرار المشاركة ← «Add to Home Screen».\nهيبقى أيقونة زي الأبلكيشن.'},
 ];
@@ -1094,8 +1105,8 @@ function vSettings(){
   <label>جهاز البصمة — Port<input class="in" type="number" data-zk="port" value="${esc(zkc().port)}" dir="ltr"></label>
   <label>جهاز البصمة — باسورد الاتصال (Comm Key، 0 لو مفيش)<input class="in" type="number" data-zk="key" value="${esc(zkc().key||0)}" dir="ltr"></label>
   <label>ترتيب التاريخ في ملف البصمة<select class="in" data-c="dateOrder"><option value="dmy">يوم/شهر/سنة</option><option value="mdy" ${c.dateOrder==='mdy'?'selected':''}>شهر/يوم/سنة</option></select></label></div></div>
-  </fieldset>${usersCard()}<div class="card"><h2>نسخة احتياطية</h2><p class="mute small">${MODE==='db'?'البيانات محفوظة أونلاين في قاعدة بيانات الشركة.':'البيانات محفوظة على الجهاز ده بس — خد نسخة احتياطية كل فترة.'}</p>
-  <button class="btn sm" data-x="backup">⬇ تنزيل نسخة احتياطية</button></div>`;
+  </fieldset>${usersCard()}${OWNER?`<div class="card"><h2>نسخة احتياطية</h2><p class="mute small">${MODE==='db'?'البيانات محفوظة أونلاين. خد نسخة كاملة أول كل شهر واحفظها على الكمبيوتر وجوجل درايف — دي ضمانك لو حصل أي حاجة للسيرفر.':'البيانات محفوظة على الجهاز ده بس — خد نسخة احتياطية كل فترة.'}</p>
+  <button class="btn sm" data-x="backup">⬇ تنزيل نسخة احتياطية كاملة</button></div>`:''}`;
 }
 
 function usersCard(){
@@ -1184,7 +1195,7 @@ async function act(b){
   else if(x==='recalc')recalcDlg();
   else if(x==='recalc2')recalc2();
   else if(x==='delshift'){SHD.splice(+b.dataset.i,1);SHDIRTY=true;render()}
-  else if(x==='backup'){const data=JSON.stringify({emps:S.emps,cfg:S.cfg,days:S.days});if(DL){try{await DL.save({filename:'نسخة حضور بسمة '+todayStr()+'.json',data});toast('اتنزّلت ✓')}catch(e){if(e?.code!=='declined')toast('التنزيل مش متاح هنا')}}else{try{await navigator.clipboard.writeText(data);toast('اتنسخت النسخة')}catch(e){toast('التنزيل مش متاح هنا')}}}
+  else if(x==='backup'){if(MODE==='db'){fullBackup();return}const data=JSON.stringify({emps:S.emps,cfg:S.cfg,days:S.days});if(DL){try{await DL.save({filename:'نسخة حضور بسمة '+todayStr()+'.json',data});toast('اتنزّلت ✓')}catch(e){if(e?.code!=='declined')toast('التنزيل مش متاح هنا')}}else{try{await navigator.clipboard.writeText(data);toast('اتنسخت النسخة')}catch(e){toast('التنزيل مش متاح هنا')}}}
 }
 function updRow(id){const e=S.emps.find(x=>x.id===id),tr=V.querySelector(`tr[data-e="${CSS.escape(id)}"]`);if(!e||!tr)return;const t=document.createElement('tbody');t.innerHTML=rowHtml(e,S.date);tr.replaceWith(t.firstElementChild);const st=dayStats(S.date),k=V.querySelectorAll('.kpi b'),ks=V.querySelectorAll('.kpi span');if(k.length>=5){k[0].textContent=st.ح;k[1].textContent=st.late;ks[1].textContent='متأخر · '+hm(st.lateMin);k[2].textContent=st.غ;k[3].textContent=st.leave;k[4].textContent=st.none}}
 V.addEventListener('change',ev=>{
