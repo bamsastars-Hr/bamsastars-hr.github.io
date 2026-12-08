@@ -941,7 +941,7 @@ function monthData(m,list=filt(S.emps.filter(e=>inMonth(e,m)))){
   const n=daysIn(m),td=todayStr();
   const rows=list.map(e=>{
     const o={e,c:Object.fromEntries(STS.map(s=>[s.k,0])),late:0,perm:0,early:0,none:0,lateDays:0,cells:[],tierD:0,tierN:0,poolNT:0,tcL:{},tcE:{}};
-    for(let i=1;i<=n;i++){const d=m+'-'+pad(i),r=rec(d,e.id),s=stOf(r,d),c=calc(e,r,d);
+    for(let i=1;i<=n;i++){const d=m+'-'+pad(i);if(e.active===false&&e.left&&d>e.left){o.cells.push({d,s:'',late:0,ot:0,r:null,tier:0});continue}const r=rec(d,e.id),s=stOf(r,d),c=calc(e,r,d);
       if(s)o.c[s]++;else if(d<=td&&!isOff(d))o.none++;
       o.late+=c.late;if(c.late)o.lateDays++;if(c.miss&&d<td)o.miss=(o.miss||0)+1;o.perm+=+(r?.perm||0);o.early+=c.early;o.ot=(o.ot||0)+(c.ot||0);
       let td_=0;const sh=shiftOf(e,d),LT=parseTiers(sh.lt),ET=parseTiers(sh.et);
@@ -998,7 +998,7 @@ const nv=(v,d)=>(v===undefined||v===null||v==='')?d:+v;
 const r2=x=>Math.round(x*100)/100;
 function workDays(m){let w=0;for(let i=1;i<=daysIn(m);i++)if(!isOff(m+'-'+pad(i)))w++;return w}
 function payCalc(m,o){
-  const e=o.e,p=S.pay[m]?.rows?.[e.id]||{},wd=workDays(m);
+  const e=o.e,p=S.pay[m]?.rows?.[e.id]||{},wd=(e.active===false&&e.left&&e.left<m+'-'+pad(daysIn(m)))?o.cells.filter(c=>c.d<=e.left&&!isOff(c.d)).length:workDays(m);
   const absAuto=o.c['غ']+(S.cfg.leaveDed?o.c['ج']:0)+(S.cfg.sickDed?o.c['م']:0)+o.c['ن']/2;
   let unx=0;for(const c of o.cells)if(c.s==='غ'&&!(c.r?.exc&&c.r.exc!=='none'))unx++;
   const absEx=+S.cfg.absEx||1,absUn=+S.cfg.absUn||2,extraAuto=r2(unx*(absUn-1)+(o.c['غ']-unx)*(absEx-1)),extra=nv(p.extraOv,extraAuto);
@@ -1098,7 +1098,7 @@ function empForm(e){
   openDlg(e.id?'تعديل '+esc(e.name):'موظف جديد',`<form class="form" id="ef">${f('name','الاسم *')}${f('code','كود الموظف')}${f('title','الوظيفة')}<label>القسم *<input class="in" name="dept" list="deptlist" value="${esc(e.dept??'')}" placeholder="اختار القسم أو اكتب قسم جديد"><datalist id="deptlist">${[...new Set(S.emps.map(x=>x.dept).filter(Boolean))].map(d=>`<option value="${esc(d)}">`).join('')}</datalist></label>${f('fp','رقم البصمة','number')}
   <label>الدوام<select class="in" name="shift">${curShifts().map(s=>`<option value="${esc(s.id)}" ${s.id===e.shift?'selected':''}>${esc(s.name)} (${esc(s.start)}–${esc(s.end)})</option>`).join('')}</select></label>
   <input type="hidden" name="active" value="${e.active===false?'0':'1'}"></form>`,
-  `${e.id&&e.active!==false?`<button class="btn" style="color:var(--r);margin-inline-end:auto" data-x="rmemp" data-e="${esc(e.id)}">شيل الموظف</button>`:''}${e.id&&e.active===false?`<button class="btn" style="margin-inline-end:auto" data-x="backemp" data-e="${esc(e.id)}">رجّعه تاني</button>`:''}<button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="saveemp" data-e="${esc(e.id||'')}">حفظ</button>`);
+  `${e.id&&e.active!==false?`<button class="btn" style="color:var(--r);margin-inline-end:auto" data-x="rmemp" data-e="${esc(e.id)}">ساب الشغل / استقال</button>`:''}${e.id&&e.active===false?`<button class="btn" style="margin-inline-end:auto" data-x="backemp" data-e="${esc(e.id)}">رجّعه تاني</button>`:''}<button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="saveemp" data-e="${esc(e.id||'')}">حفظ</button>`);
 }
 
 /* ===== الورديات + إعادة الاحتساب ===== */
@@ -1247,8 +1247,8 @@ async function act(b){
   else if(x==='utog'){try{await toggleUser(b.dataset.u);render()}catch(e){toast('مقدرناش نغير دلوقتي')}}
   else if(x==='udel'){openDlg('حذف اليوزر '+esc(b.dataset.u)+'؟','<p>مش هيقدر يدخل تاني. تسجيلاته القديمة هتفضل باسمه.</p>',`<button class="btn" data-x="close">لأ</button><button class="btn pri" style="background:var(--r);border-color:var(--r)" data-x="udel2" data-u="${esc(b.dataset.u)}">أيوه، احذفه</button>`)}
   else if(x==='udel2'){try{await delUser(b.dataset.u);$('#dlg').close();render();toast('اتحذف')}catch(e){toast('مقدرناش نحذف دلوقتي')}}
-  else if(x==='rmemp'){const e=S.emps.find(y=>y.id===b.dataset.e);openDlg('شيل '+esc(e.name)+'؟',`<p>هيختفي من شاشة اليوم والموظفين والشهور الجاية. حضوره القديم يفضل محفوظ ويظهر في تقارير الشهور اللي اشتغل فيها.</p><p class="mute small">ولو حبيت ترجّعه: من «الموظفين» علّم على «إظهار اللي سابوا الشغل» واضغط «تعديل» ← «رجّعه تاني».</p>`,`<button class="btn" data-x="close">لأ</button><button class="btn pri" style="background:var(--r);border-color:var(--r)" data-x="rmemp2" data-e="${esc(e.id)}">أيوه، شيله</button>`)}
-  else if(x==='rmemp2'){const e=S.emps.find(y=>y.id===b.dataset.e);await saveEmp({...e,active:false,left:todayStr()});$('#dlg').close();render();toast('اتشال '+e.name)}
+  else if(x==='rmemp'){const e=S.emps.find(y=>y.id===b.dataset.e);openDlg(esc(e.name)+' — ساب الشغل',`<label>آخر يوم شغل<input class="in" type="date" id="leftd" value="${todayStr()}"></label><p>هيختفي من شاشة اليوم والموظفين والشهور الجاية، والأيام اللي بعد آخر يوم شغل مش هتتحسب عليه غياب. كوده ورقم بصمته بيفضلوا محفوظين. حضوره القديم يفضل محفوظ ويظهر في تقارير الشهور اللي اشتغل فيها.</p><p class="mute small">ولو حبيت ترجّعه: من «الموظفين» علّم على «إظهار اللي سابوا الشغل» واضغط «تعديل» ← «رجّعه تاني».</p>`,`<button class="btn" data-x="close">لأ</button><button class="btn pri" style="background:var(--r);border-color:var(--r)" data-x="rmemp2" data-e="${esc(e.id)}">تمام — ساب الشغل</button>`)}
+  else if(x==='rmemp2'){const e=S.emps.find(y=>y.id===b.dataset.e);await saveEmp({...e,active:false,left:($('#leftd')?.value)||todayStr()});$('#dlg').close();render();toast(e.name+' اتنقل للي سابوا الشغل')}
   else if(x==='backemp'){const e=S.emps.find(y=>y.id===b.dataset.e);const{left,...rest}=e;await saveEmp({...rest,active:true});$('#dlg').close();render();toast('رجع '+e.name)}
   else if(x==='dmonth'){S.month=S.date.slice(0,7);empDlg(DX.id)}
   else if(x==='qadd')qaDlg();
