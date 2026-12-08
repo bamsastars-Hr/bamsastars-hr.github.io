@@ -153,6 +153,7 @@ function DoPull([string]$from,[string]$to,[string]$why){
   Beat
   $script:wantUsers=$true;try{if(Test-Path $USTAMP){$script:wantUsers=($why -eq 'button') -or (((Get-Date)-[datetime](Get-Content $USTAMP -Raw).Trim()).TotalHours -ge 6)}}catch{}
   PullDevice $script:ip $from $to
+  $tries=1;while($null -eq $script:rows -and $script:err -eq 'NOREPLY' -and $tries -lt 4){Start-Sleep -Seconds 8;Beat;PullDevice $script:ip $from $to;$tries++}
   if($null -eq $script:rows -and $script:err -eq 'NOREPLY'){
     $f=@(FindDevice)
     if($f.Count -gt 0 -and $f[0] -ne $script:ip){Log ('device not at '+$script:ip+', found at '+$f[0]);$script:ip=$f[0];try{Set-Content -Path $IPF -Value $f[0]}catch{};PullDevice $script:ip $from $to}
