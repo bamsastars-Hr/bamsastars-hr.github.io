@@ -89,7 +89,7 @@ try{
   $cl.ReceiveTimeout=20000;$cl.SendTimeout=20000
   $script:st=$cl.GetStream()
   Send 1000 $null;$r=Recv;$script:sess=$r.sess
-  if($r.cmd -eq 2005){Send 1102 (CommKey $key $script:sess);$r=Recv;if($r.cmd -ne 2000){throw 'AUTH'}}
+  if($r.cmd -eq 2005){Send 1102 (CommKey $script:key $script:sess);$r=Recv;if($r.cmd -ne 2000){throw 'AUTH'}}
   elseif($r.cmd -ne 2000){throw ('CONNECT '+$r.cmd)}
   $records=0
   Send 50 $null;$r=Recv
@@ -155,20 +155,24 @@ function DoPull([string]$from,[string]$to,[string]$why){
     }
   }catch{Log ('ERR upload: '+$_.Exception.Message)}
 }
-$script:ip=$ip
+$script:ip=$ip;$script:key=$key
+function ApplyCfg($q){try{if($q -and $q.zk){if($q.zk.key -ne $null -and "$($q.zk.key)" -match '^\d+$'){$script:key=[long]$q.zk.key};if("$($q.zk.ip)" -match '^\d+\.\d+\.\d+\.\d+$' -and -not (Test-Path $IPF)){$script:ip=[string]$q.zk.ip}}}catch{}}
 $mtx=New-Object Threading.Mutex($false,'BasmaHRFingerprintAgent')
 $own=$false;try{$own=$mtx.WaitOne(0)}catch{$own=$true}
 if(-not $own){exit}
 try{
+  $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
   $due=$true
   try{if(Test-Path $STAMP){$due=((Get-Date)-[datetime](Get-Content $STAMP -Raw).Trim()).TotalMinutes -ge 10}}catch{$due=$true}
   $today=(Get-Date).ToString('yyyy-MM-dd')
+  if($q0 -and $q0.go){$due=$false;$f=[string]$q0.from;$t=[string]$q0.to;if($f -notmatch '^\d{4}-\d{2}-\d{2}$'){$f=(Get-Date).AddDays(-3).ToString('yyyy-MM-dd')};if($t -notmatch '^\d{4}-\d{2}-\d{2}$'){$t=$today};DoPull $f $t 'button'}
   if($days -gt 3 -or $due){DoPull ((Get-Date).AddDays(-$days).ToString('yyyy-MM-dd')) $today 'auto'}
   if($days -le 3){
     $end=(Get-Date).AddSeconds(54)
     while((Get-Date) -lt $end){
       Start-Sleep -Seconds 4
       $q=$null;try{$q=Rpc 'agent_poll' @{p_key=$AGENT_KEY}}catch{}
+      ApplyCfg $q
       if($q -and $q.go){
         $f=[string]$q.from;$t=[string]$q.to
         if($f -notmatch '^\d{4}-\d{2}-\d{2}$'){$f=(Get-Date).AddDays(-3).ToString('yyyy-MM-dd')}
