@@ -150,6 +150,7 @@ function BackupNow(){
     $fs=[IO.File]::Create($f);$gz=New-Object IO.Compression.GZipStream($fs,[IO.Compression.CompressionMode]::Compress);$gz.Write($bytes,0,$bytes.Length);$gz.Close();$fs.Close()
     Set-Content -Path $BKSTAMP -Value (Get-Date).ToString('o')
     Get-ChildItem $dir -Filter 'basma-backup-*.json.gz'|Sort-Object Name -Descending|Select-Object -Skip 20|Remove-Item -Force
+    foreach($dl in 'D','E','F','G','H','I','J','K'){foreach($nm in @('My Drive',(-join([char[]](0x0645,0x0644,0x0641,0x0627,0x062A,0x064A))),'Mon Drive')){$md=$dl+':\'+$nm;if(Test-Path $md){try{$cd=Join-Path $md 'BasmaHR-backups';if(-not(Test-Path $cd)){New-Item -ItemType Directory -Path $cd|Out-Null};Copy-Item $f $cd -Force;Get-ChildItem $cd -Filter 'basma-backup-*.json.gz'|Sort-Object Name -Descending|Select-Object -Skip 20|Remove-Item -Force;Log ('backup copied to '+$cd)}catch{Log ('ERR drive copy: '+$_.Exception.Message)}}}}
     Log ('backup saved '+$f+' ('+[Math]::Round($bytes.Length/1024)+' KB)')
   }catch{Log ('ERR backup: '+$_.Exception.Message)}
 }
