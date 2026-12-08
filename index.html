@@ -766,7 +766,7 @@ async function delUser(u){const{error}=await SB.rpc('admin_delete_user',{p_user:
 const VIEWS=['today','bio','month','pay','staff','settings'];
 function route(){let v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';if(RO()&&!RO_VIEWS.includes(v))v='today';S.view=v;document.querySelectorAll('#nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+v));render();window.scrollTo(0,0)}
 addEventListener('hashchange',route);
-function render(){document.body.classList.toggle('locked',AUTH!=='ok');document.body.classList.toggle('ro',RO());if(RO()&&!RO_VIEWS.includes(S.view))S.view='today';$('#who').innerHTML=AUTH==='ok'&&SESSION?.name?`· ${esc(SESSION.name)}${SESSION.admin?'':' <button class="btn sm" data-x="logout" style="min-height:30px">خروج</button>'}`:'';
+function render(){document.body.classList.toggle('locked',AUTH!=='ok');document.body.classList.toggle('ro',RO());if(RO()&&!RO_VIEWS.includes(S.view))S.view='today';$('#who').innerHTML=AUTH==='ok'&&SESSION?.name?`· ${esc(SESSION.name)} <button class="btn sm" data-x="logout" style="min-height:30px">خروج</button>`:'';
   if(AUTH==='pending'){$('#view').innerHTML='<p class="mute">جاري التحميل…</p>';return}
   if(AUTH==='need'||AUTH==='setup'){const st=AUTH==='setup';$('#view').innerHTML=vLogin(st);const f=$('#loginf');f.addEventListener('submit',ev=>{ev.preventDefault();doLogin(st)});($('#ln')||$('#lu')).focus();try{const mm=sessionStorage.getItem('basmaMsg');if(mm){$('#lmsg').textContent=mm;sessionStorage.removeItem('basmaMsg')}}catch(e){}return}
   const v=S.view;$('#view').innerHTML=v==='today'?vToday():v==='bio'?vBio():v==='month'?vMonth():v==='pay'?vPay():v==='staff'?vStaff():vSettings();if(v==='bio')bindDrop();fillImgs()}
