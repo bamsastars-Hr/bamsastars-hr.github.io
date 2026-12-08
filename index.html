@@ -187,6 +187,7 @@ body.locked nav,body.locked #sync,body.locked #who{visibility:hidden}#who{displa
 </div></header>
 
 <style>
+.brand{cursor:pointer}
 body.ro #nav a[href="#month"],body.ro #nav a[href="#pay"],body.ro #nav a[href="#staff"],body.ro #nav a[href="#settings"],body.ro [data-x=qadd]{display:none!important}
 body.ro .chip{cursor:default}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
@@ -389,7 +390,8 @@ function watchPay(m){
   subs['pay'+m]=DB.doc('pay/'+m).onSnapshot(s=>{if(dirty.has('pay/'+m)||saving['pay/'+m])return;S.pay[m]={rows:s.exists?(s.data()?.rows||{}):{}};soft()},()=>{subs['pay'+m]=null});
 }
 function soft(){const a=document.activeElement;if(a&&$('#view').contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){needRender=true;return}render()}
-document.addEventListener('click',ev=>{if(ev.target.closest('[data-x=logout]'))logout('اتسجل خروج')});
+document.addEventListener('click',ev=>{if(ev.target.closest('[data-x=logout]'))logout('اتسجل خروج')})
+addEventListener('click',ev=>{if(AUTH==='ok'&&ev.target.closest('.brand')){S.date=todayStr();if(location.hash!=='#today')location.hash='#today';else render();window.scrollTo(0,0)}});;
 document.addEventListener('focusout',()=>setTimeout(()=>{if(needRender&&!$('#view').contains(document.activeElement)){needRender=false;render()}},50));
 
 let SB=null;
