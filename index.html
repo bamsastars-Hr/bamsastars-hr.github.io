@@ -836,9 +836,9 @@ function repRows(d,dept){
   const all=S.emps.filter(e=>e.active!==false),ds=depts(all).filter(x=>!dept||x===dept),today=d===todayStr(),past=d<todayStr();
   return ds.map((dp,di)=>{
     const L=all.filter(e=>(e.dept||'بدون قسم')===dp),k=dayStats(d,L);
-    const rows=L.map((e,i)=>{const r=rec(d,e.id)||{},s=stOf(r,d),c=calc(e,r,d),wait=today&&!r.in&&!r.st&&s==='غ';
+    const rows=L.map((e,i)=>{const r=rec(d,e.id)||{},s=stOf(r,d),c=calc(e,r,d),wait=today&&!r.in&&!r.st&&!r.lateIn&&s==='غ';
       let lab=wait?'لسه':(SC[s]?.t||'—'),key=wait?'wait':s;if(s==='ح'){lab='حاضر';if(c.late){lab='متأخر';key='late'}}
-      const N=[];if(c.late)N.push('متأخر '+hm(c.late));if(c.early&&c.early>(+r.perm||0))N.push('مشي بدري '+hm(c.early));if(+r.perm)N.push('إذن '+hm(+r.perm));if(r.exc&&r.exc!=='none')N.push(EXC[r.exc]);else if(r.exc==='none'&&s!=='ح')N.push('بدون إذن');if(r.note)N.push(r.note);
+      const N=[];if(r.lateIn&&!r.in)N.push('مفيش بصمة حضور — بصم '+r.lateIn+(r.out&&r.out!==r.lateIn?' و '+r.out:'')+' بس');if(c.late)N.push('متأخر '+hm(c.late));if(c.early&&c.early>(+r.perm||0))N.push('مشي بدري '+hm(c.early));if(+r.perm)N.push('إذن '+hm(+r.perm));if(r.exc&&r.exc!=='none')N.push(EXC[r.exc]);else if(r.exc==='none'&&s!=='ح')N.push('بدون إذن');if(r.note)N.push(r.note);
       return{i:i+1,code:e.code||'',name:e.name,title:e.title||'',in:r.in||(wait?'لسه':'—'),out:r.out||'—',lab,key,note:N.join(' — ')}});
     return{dp,color:DEPC[di%DEPC.length],k,rows}});
 }
