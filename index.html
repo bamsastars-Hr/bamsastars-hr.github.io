@@ -14,6 +14,8 @@ $IPF=Join-Path $PSScriptRoot 'device-ip.txt'
 $STAMP=Join-Path $PSScriptRoot 'last-pull.txt'
 $USTAMP=Join-Path $PSScriptRoot 'last-users.txt'
 $UPSTAMP=Join-Path $PSScriptRoot 'last-update.txt'
+$HBF=Join-Path $PSScriptRoot 'heartbeat.txt'
+function Beat(){try{Set-Content -Path $HBF -Value (Get-Date).ToString('o')}catch{}}
 $ip=$DEV_IP;try{if(Test-Path $IPF){$t=(Get-Content $IPF -Raw).Trim();if($t -match '^\d+\.\d+\.\d+\.\d+$'){$ip=$t}}}catch{}
 function Log([string]$m){$l=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+'  '+$m;try{if((Test-Path $LOG) -and (Get-Item $LOG).Length -gt 500000){Remove-Item $LOG -Force};Add-Content -Path $LOG -Value $l -Encoding UTF8}catch{};Write-Host $l}
 $ErrorActionPreference='Stop'
@@ -149,6 +151,7 @@ function FindDevice(){
   return $found
 }
 function DoPull([string]$from,[string]$to,[string]$why){
+  Beat
   $script:wantUsers=$true;try{if(Test-Path $USTAMP){$script:wantUsers=($why -eq 'button') -or (((Get-Date)-[datetime](Get-Content $USTAMP -Raw).Trim()).TotalHours -ge 6)}}catch{}
   PullDevice $script:ip $from $to
   if($null -eq $script:rows -and $script:err -eq 'NOREPLY'){
@@ -194,7 +197,11 @@ function SelfUpdate(){
 function ApplyCfg($q){try{if($q -and $q.zk){if($q.zk.key -ne $null -and "$($q.zk.key)" -match '^\d+$'){$script:key=[long]$q.zk.key};if("$($q.zk.ip)" -match '^\d+\.\d+\.\d+\.\d+$' -and -not (Test-Path $IPF)){$script:ip=[string]$q.zk.ip}}}catch{}}
 $mtx=New-Object Threading.Mutex($false,'BasmaHRFingerprintAgent')
 $own=$false;try{$own=$mtx.WaitOne(0)}catch{$own=$true}
+if(-not $own){try{if(Test-Path $HBF){$hb=[datetime](Get-Content $HBF -Raw).Trim();if(((Get-Date)-$hb).TotalMinutes -ge 5){
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'"|Where-Object{$_.ProcessId -ne $PID -and $_.CommandLine -like '*basma-agent.ps1*'}|ForEach-Object{try{Stop-Process -Id $_.ProcessId -Force}catch{}}
+  Log 'stuck agent stopped';Start-Sleep -Seconds 1;try{$own=$mtx.WaitOne(0)}catch{$own=$true}}}}catch{}}
 if(-not $own){exit}
+Beat
 try{
   SelfUpdate
   $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
@@ -207,6 +214,7 @@ try{
     $end=(Get-Date).AddSeconds(54)
     while((Get-Date) -lt $end){
       Start-Sleep -Seconds 4
+      Beat
       $q=$null;try{$q=Rpc 'agent_poll' @{p_key=$AGENT_KEY}}catch{}
       ApplyCfg $q
       if($q -and $q.go){
@@ -667,7 +675,7 @@ async function agentDownload(){
   const z=zkc(),core=$('#zkcore').textContent;
   const head=["$SB_URL='"+window.SB_URL+"'","$SB_KEY='"+window.SB_KEY+"'","$AGENT_KEY='"+key+"'","$DEV_IP='"+z.ip+"'","$DEV_PORT="+(+z.port||4370),"$DEV_KEY="+(+z.key||0)].join('\r\n');
   await DL.save({filename:'basma-agent.ps1',data:new Blob(['\ufeff'+core.replace('#CFG#','#CFG-BEGIN\r\n'+head+'\r\n#CFG-END').replace(/\r?\n/g,'\r\n')],{type:'text/plain'})});
-  const bat=["@echo off", "chcp 65001 >nul", "set \"DST=C:\\BasmaHR\"", "if not exist \"%DST%\" mkdir \"%DST%\"", "set \"SRC=\"", "for /f \"delims=\" %%F in ('dir /b /o:d \"%~dp0basma-agent*.ps1\" 2^>nul') do set \"SRC=%~dp0%%F\"", "if not defined SRC (echo basma-agent.ps1 was not found next to this file. & pause & exit /b 1)", "echo Installing Basma HR fingerprint agent to %DST% ...", "copy /y \"%SRC%\" \"%DST%\\basma-agent.ps1\" >nul", "echo Set s=CreateObject(\"WScript.Shell\"):s.Run \"powershell -NoProfile -ExecutionPolicy Bypass -File \"\"%DST%\\basma-agent.ps1\"\"\",0,False> \"%DST%\\run-hidden.vbs\"", "schtasks /create /tn \"BasmaHR Fingerprint\" /sc minute /mo 1 /tr \"wscript.exe \\\"%DST%\\run-hidden.vbs\\\"\" /f", "powershell -NoProfile -ExecutionPolicy Bypass -File \"%DST%\\basma-agent.ps1\" -days 40", "echo.", "type \"%DST%\\agent.log\"", "echo.", "echo Done. You can close this window.", "pause"].join('\r\n');
+  const bat=["@echo off", "chcp 65001 >nul", "set \"DST=C:\\BasmaHR\"", "if not exist \"%DST%\" mkdir \"%DST%\"", "set \"SRC=\"", "for /f \"delims=\" %%F in ('dir /b /o:d \"%~dp0basma-agent*.ps1\" 2^>nul') do set \"SRC=%~dp0%%F\"", "if not defined SRC (echo basma-agent.ps1 was not found next to this file. & pause & exit /b 1)", "echo Installing Basma HR fingerprint agent to %DST% ...", "wmic process where \"name='powershell.exe' and commandline like '%%basma-agent.ps1%%'\" call terminate >nul 2>&1", "copy /y \"%SRC%\" \"%DST%\\basma-agent.ps1\" >nul", "echo Set s=CreateObject(\"WScript.Shell\"):s.Run \"powershell -NoProfile -ExecutionPolicy Bypass -File \"\"%DST%\\basma-agent.ps1\"\"\",0,False> \"%DST%\\run-hidden.vbs\"", "schtasks /create /tn \"BasmaHR Fingerprint\" /sc minute /mo 1 /tr \"wscript.exe \\\"%DST%\\run-hidden.vbs\\\"\" /f", "powershell -NoProfile -ExecutionPolicy Bypass -File \"%DST%\\basma-agent.ps1\" -days 40", "echo.", "type \"%DST%\\agent.log\"", "echo.", "echo Done. You can close this window.", "pause"].join('\r\n');
   setTimeout(()=>DL.save({filename:'install-agent.bat',data:new Blob([bat],{type:'text/plain'})}),900);
   openDlg('تركيب برنامج السحب',`<ol class="steps"><li>اتنزل ملفين في Downloads: <b>basma-agent</b> و <b>install-agent</b>. سيبهم مكانهم.</li><li>دبل كليك على <b>install-agent</b> (الأحدث). هو لوحده بينقل البرنامج لـ <b dir="ltr">C:\BasmaHR</b>، ويسحب بصمات آخر 40 يوم، ويشتغل في الخلفية. لو ويندوز قال «Windows protected your PC» دوس More info ← Run anyway.</li><li>استنى لحد ما يكتب <b>Done</b> وارجع هنا دوس «⟳ سحب البصمة».</li></ol><p class="mute small">الكمبيوتر ده لازم يفضل شغال ومتوصل بشبكة الشركة وقت الدوام. لو اتقفل، أول ما يتفتح بيكمّل السحب.</p>`);
 }

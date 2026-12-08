@@ -6,6 +6,8 @@ $IPF=Join-Path $PSScriptRoot 'device-ip.txt'
 $STAMP=Join-Path $PSScriptRoot 'last-pull.txt'
 $USTAMP=Join-Path $PSScriptRoot 'last-users.txt'
 $UPSTAMP=Join-Path $PSScriptRoot 'last-update.txt'
+$HBF=Join-Path $PSScriptRoot 'heartbeat.txt'
+function Beat(){try{Set-Content -Path $HBF -Value (Get-Date).ToString('o')}catch{}}
 $ip=$DEV_IP;try{if(Test-Path $IPF){$t=(Get-Content $IPF -Raw).Trim();if($t -match '^\d+\.\d+\.\d+\.\d+$'){$ip=$t}}}catch{}
 function Log([string]$m){$l=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+'  '+$m;try{if((Test-Path $LOG) -and (Get-Item $LOG).Length -gt 500000){Remove-Item $LOG -Force};Add-Content -Path $LOG -Value $l -Encoding UTF8}catch{};Write-Host $l}
 $ErrorActionPreference='Stop'
@@ -141,6 +143,7 @@ function FindDevice(){
   return $found
 }
 function DoPull([string]$from,[string]$to,[string]$why){
+  Beat
   $script:wantUsers=$true;try{if(Test-Path $USTAMP){$script:wantUsers=($why -eq 'button') -or (((Get-Date)-[datetime](Get-Content $USTAMP -Raw).Trim()).TotalHours -ge 6)}}catch{}
   PullDevice $script:ip $from $to
   if($null -eq $script:rows -and $script:err -eq 'NOREPLY'){
@@ -186,7 +189,11 @@ function SelfUpdate(){
 function ApplyCfg($q){try{if($q -and $q.zk){if($q.zk.key -ne $null -and "$($q.zk.key)" -match '^\d+$'){$script:key=[long]$q.zk.key};if("$($q.zk.ip)" -match '^\d+\.\d+\.\d+\.\d+$' -and -not (Test-Path $IPF)){$script:ip=[string]$q.zk.ip}}}catch{}}
 $mtx=New-Object Threading.Mutex($false,'BasmaHRFingerprintAgent')
 $own=$false;try{$own=$mtx.WaitOne(0)}catch{$own=$true}
+if(-not $own){try{if(Test-Path $HBF){$hb=[datetime](Get-Content $HBF -Raw).Trim();if(((Get-Date)-$hb).TotalMinutes -ge 5){
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'"|Where-Object{$_.ProcessId -ne $PID -and $_.CommandLine -like '*basma-agent.ps1*'}|ForEach-Object{try{Stop-Process -Id $_.ProcessId -Force}catch{}}
+  Log 'stuck agent stopped';Start-Sleep -Seconds 1;try{$own=$mtx.WaitOne(0)}catch{$own=$true}}}}catch{}}
 if(-not $own){exit}
+Beat
 try{
   SelfUpdate
   $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
@@ -199,6 +206,7 @@ try{
     $end=(Get-Date).AddSeconds(54)
     while((Get-Date) -lt $end){
       Start-Sleep -Seconds 4
+      Beat
       $q=$null;try{$q=Rpc 'agent_poll' @{p_key=$AGENT_KEY}}catch{}
       ApplyCfg $q
       if($q -and $q.go){
