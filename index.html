@@ -737,6 +737,11 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
+const BUILD='20261209114208';
+async function verCheck(){try{if(location.protocol==='file:')return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;
+  const busy=$('#dlg')?.open||$('#sync')?.classList.contains('saving');if(!busy){try{sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
+  if(!$('#updBar')){const d=document.createElement('div');d.id='updBar';d.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#203864;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';d.textContent='في نسخة جديدة من البرنامج — دوس هنا للتحديث';d.onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}}
+setInterval(verCheck,2*60*1000);setTimeout(verCheck,8000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)verCheck()});
 const RO_OK=['day','today','goday','dayxlsx','print','pullnow','pullrange','close','logout','emp-day','qperm','pexc','savepermro'];
 const RO_VIEWS=['today','bio'];
 const canPull=()=>OWNER||SESSION?.role==='hr';
