@@ -220,6 +220,7 @@ if(-not $own){try{if(Test-Path $HBF){$hb=[datetime](Get-Content $HBF -Raw).Trim(
   Log 'stuck agent stopped';Start-Sleep -Seconds 1;try{$own=$mtx.WaitOne(0)}catch{$own=$true}}}}catch{}}
 if(-not $own){exit}
 Beat
+try{$tk=Get-ScheduledTask -TaskName 'BasmaHR Fingerprint' -ErrorAction Stop;if($tk.Settings.DisallowStartIfOnBatteries -or $tk.Settings.StopIfGoingOnBatteries){$st=$tk.Settings;$st.DisallowStartIfOnBatteries=$false;$st.StopIfGoingOnBatteries=$false;$st.ExecutionTimeLimit='PT10M';Set-ScheduledTask -TaskName 'BasmaHR Fingerprint' -Settings $st|Out-Null;Log 'task fixed: runs on battery'}}catch{}
 try{
   SelfUpdate
   $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
