@@ -663,7 +663,8 @@ async function boot(){
     sortEmps();setSync('ok');render();return;
   }
   MODE='db';const tok=loadTok();
-  if(tok){SB=mkSB(tok);try{const{data}=await SB.rpc('me');if(data){SESSION={...data,token:tok};return startApp()}}catch(e){}saveTok('')}
+  if(tok){SB=mkSB(tok);for(let i=0;;i++){let r;try{r=await SB.rpc('me')}catch(e){r={error:e}}if(r&&!r.error){if(r.data){SESSION={...r.data,token:tok};return startApp()}break}
+    const v=$('#view');if(v)v.innerHTML='<p class="mute">مش قادرين نوصل للسيرفر دلوقتي — بنحاول تاني لوحدنا… (اتأكد إن النت شغال)</p>';await new Promise(res=>setTimeout(res,Math.min(30000,3000*(i+1))))}saveTok('')}
   SB=mkSB('');
   try{const{data,error}=await SB.rpc('has_users');if(error)throw error;AUTH=data?'need':'setup'}catch(e){AUTH='need';setTimeout(()=>{const m=$('#lmsg');if(m)m.textContent='مش قادرين نوصل للسيرفر — اتأكد من النت'},300)}
   render();
@@ -677,7 +678,7 @@ function startApp(){
   if(OWNER||SESSION.role==='hr')DB.doc('pay/fixed').onSnapshot(s=>{if(s.exists){S.pf={...PF0(),...s.data()};soft()}},()=>{});
   watchMonth(S.month);watchMonth(S.date.slice(0,7));
   if(OWNER)loadUsers();
-  setInterval(async()=>{try{const{data}=await SB.rpc('me');if(!data)logout('اليوزر ده اتوقف أو الباسورد اتغير — ادخل تاني');else if(data.role!==SESSION.role){SESSION.role=data.role;OWNER=data.role==='admin';render()}}catch(e){}},60000);
+  setInterval(async()=>{try{const{data,error}=await SB.rpc('me');if(error)return;if(!data)logout('اليوزر ده اتوقف أو الباسورد اتغير — ادخل تاني');else if(data.role!==SESSION.role){SESSION.role=data.role;OWNER=data.role==='admin';render()}}catch(e){}},60000);
   render();
 }
 
@@ -737,7 +738,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261209124338';
+const BUILD='20261210144041';
 async function verCheck(){try{if(location.protocol==='file:')return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;
   const busy=$('#dlg')?.open||$('#sync')?.classList.contains('saving');if(!busy){try{sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(!$('#updBar')){const d=document.createElement('div');d.id='updBar';d.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#203864;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';d.textContent='في نسخة جديدة من البرنامج — دوس هنا للتحديث';d.onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}}
