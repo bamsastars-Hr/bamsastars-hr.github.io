@@ -468,12 +468,12 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clea
 const normAr=s=>String(s||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 
 /* الحالات: نفس أكواد الشيت */
-const STS=[{k:'ح',t:'حضور',c:'var(--g)'},{k:'غ',t:'غياب',c:'var(--r)'},{k:'ن',t:'نص يوم',c:'var(--n)'},{k:'ج',t:'أجازة',c:'var(--b)'},{k:'م',t:'مرضي',c:'var(--p)'},{k:'مأ',t:'مأمورية',c:'#3d4ab8'},{k:'حب',t:'عن بعد',c:'var(--t)'},{k:'ر',t:'راحة',c:'var(--k)'}];
+const STS=[{k:'ح',t:'حضور',c:'var(--g)'},{k:'غ',t:'غياب',c:'var(--r)'},{k:'ن',t:'نص يوم',c:'var(--n)'},{k:'رب',t:'ربع يوم',c:'#b58a2a'},{k:'ج',t:'أجازة',c:'var(--b)'},{k:'م',t:'مرضي',c:'var(--p)'},{k:'مأ',t:'مأمورية',c:'#3d4ab8'},{k:'حب',t:'عن بعد',c:'var(--t)'},{k:'ر',t:'راحة',c:'var(--k)'}];
 const SC=Object.fromEntries(STS.map(s=>[s.k,s]));
-const WORK=['ح','ن','حب'];
+const WORK=['ح','ن','رب','حب'];const PART=['ن','رب'];
 const EXC={none:'بدون إذن',fawry:'بإذن — طلب على فوري',paper:'بإذن ورقي'};
-const needsExc=(e,r,d)=>{const s=stOf(r,d),c=calc(e,r,d);return ['غ','ن','ج','م'].includes(s)&&!(s==='غ'&&!r)||c.late>0||c.early>0||+r?.perm>0};
-const NOTEPH={'غ':'سبب الغياب؟','ن':'سبب النص يوم؟','ج':'نوع الأجازة / السبب','م':'التشخيص / الشهادة','مأ':'المأمورية فين؟'};
+const needsExc=(e,r,d)=>{const s=stOf(r,d),c=calc(e,r,d);return ['غ','ن','رب','ج','م'].includes(s)&&!(s==='غ'&&!r)||c.late>0||c.early>0||+r?.perm>0};
+const NOTEPH={'غ':'سبب الغياب؟','ن':'سبب النص يوم؟','رب':'سبب الربع يوم؟','ج':'نوع الأجازة / السبب','م':'التشخيص / الشهادة','مأ':'المأمورية فين؟'};
 
 /* ===== الحالة ===== */
 const defCfg=()=>({shifts:[{id:'s3',name:'وردية أساسية 9–7',start:'09:00',end:'19:00',grace:20,lateEnd:'14:30'},{id:'s4',name:'وردية أساسية 2 (9:30–7)',start:'09:30',end:'19:00',grace:0,lateEnd:'14:30'},{id:'s6',name:'وردية أساسية 3 (9–5)',start:'09:00',end:'17:00',grace:19,lateEnd:'13:00'},{id:'s5',name:'كول سنتر وردية 4 (11–7)',start:'11:00',end:'19:00',grace:59,lateEnd:'15:00'},{id:'s7',name:'وردية أساسية 5 (10–8)',start:'10:00',end:'20:00',grace:19,lateEnd:'15:00'}],allow:180,t1:30,t3:300,off:[5],dateOrder:'dmy',leaveDed:true,sickDed:false,friRate:1.5,hoursDay:10,absEx:1,absUn:2,missTiers:[0,0.25,0.5,0.75,1],otRate:1.5});
@@ -510,13 +510,13 @@ const isOff=d=>(S.cfg.off||[]).includes(dow(d));
 function calc(e,r,d){
   const o={late:0,early:0,work:0,auto:0};if(!r)return o;
   const sh=shiftOf(e,d),st=stOf(r,d),fromLim=S.cfg.countFrom==='limit';
-  if(WORK.includes(st)&&r.in){const t=tm(r.in),lf=tm(lateFromOf(sh));o.auto=t>=lf?(fromLim?t-lf:t-tm(sh.start)):0;if(sh.lateEnd&&t>tm(sh.lateEnd))o.afterEnd=true}
-  o.ot=0;if(WORK.includes(st)&&st!=='ن'&&r.out&&sh.otFrom&&!isOff(d)){let t=tm(r.out);if(r.in&&t<tm(r.in))t+=1440;const of=tm(sh.otFrom);if(t>=of)o.ot=fromLim?t-of:t-tm(sh.end)}
+  if(WORK.includes(st)&&!PART.includes(st)&&r.in){const t=tm(r.in),lf=tm(lateFromOf(sh));o.auto=t>=lf?(fromLim?t-lf:t-tm(sh.start)):0;if(sh.lateEnd&&t>tm(sh.lateEnd))o.afterEnd=true}
+  o.ot=0;if(WORK.includes(st)&&!PART.includes(st)&&r.out&&sh.otFrom&&!isOff(d)){let t=tm(r.out);if(r.in&&t<tm(r.in))t+=1440;const of=tm(sh.otFrom);if(t>=of)o.ot=fromLim?t-of:t-tm(sh.end)}
   if(r.otM!==undefined&&r.otM!=='')o.ot=+r.otM;
-  if(WORK.includes(st)&&r.in&&!r.out&&st!=='ن')o.miss=true;
+  if(WORK.includes(st)&&r.in&&!r.out&&!PART.includes(st))o.miss=true;
   o.permRaw=+r.perm||0;o.perm=o.permRaw;o.comp=0;
   o.isComp=!!(r.comp&&o.permRaw);o.compShort=0;if(o.isComp){let aft=0;if(r.out){let t=tm(r.out);if(r.in&&t<tm(r.in))t+=1440;aft=Math.max(0,t-tm(sh.end))}const cov=Math.min(o.permRaw,aft);o.comp=cov;o.perm=o.permRaw-cov;o.compShort=o.permRaw-cov;if(r.otM===undefined||r.otM==='')o.ot=Math.max(0,aft-o.permRaw)}
-  o.late=(r.lateM!==undefined&&r.lateM!=='')?+r.lateM:o.auto;
+  o.late=PART.includes(st)?0:(r.lateM!==undefined&&r.lateM!=='')?+r.lateM:o.auto;
   if(st==='ح'&&r.out){o.early=Math.max(0,tm(sh.end)-tm(r.out));if(o.early<=(S.cfg.earlyGrace??5))o.early=0}
   if(r.in&&r.out){let w=tm(r.out)-tm(r.in);if(w<0)w+=1440;o.work=w}
   return o;
@@ -742,7 +742,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261217212555';
+const BUILD='20261217213504';
 async function verCheck(){try{if(location.protocol==='file:')return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;
   const busy=$('#dlg')?.open||$('#sync')?.classList.contains('saving');if(!busy){try{sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(!$('#updBar')){const d=document.createElement('div');d.id='updBar';d.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#203864;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';d.textContent='في نسخة جديدة من البرنامج — دوس هنا للتحديث';d.onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}}
@@ -792,7 +792,7 @@ function dayStats(d,list=S.emps.filter(e=>e.active!==false)){
   const o={n:0,ح:0,غ:0,late:0,lateMin:0,leave:0,away:0,half:0,early:0,ex:0};
   for(const e of list){
     o.n++;const r=rec(d,e.id),st=stOf(r,d),c=calc(e,r,d);
-    if(WORK.includes(st)||st==='مأ')o.ح++;if(st==='غ')o.غ++;if(['ج','م'].includes(st))o.leave++;if(['مأ','حب'].includes(st))o.away++;if(st==='ن')o.half++;
+    if(WORK.includes(st)||st==='مأ')o.ح++;if(st==='غ')o.غ++;if(['ج','م'].includes(st))o.leave++;if(['مأ','حب'].includes(st))o.away++;if(PART.includes(st))o.half++;
     if(c.late>0){o.late++;o.lateMin+=c.late}if(c.early>0)o.early++;
     if(r&&(r.st&&r.st!==defSt(d)&&r.st!=='ح'||c.late||c.early||+r.perm||r.note))o.ex++;
   }return o;
@@ -836,7 +836,7 @@ function qaDlg(){
 function dayDlg(id){
   const e=S.emps.find(x=>x.id===id);if(!e)return;const d=S.date,r=rec(d,id)||{},s=stOf(r,d),sh=shiftOf(e,d),c=calc(e,r,d);
   DX={id,st:s,exc:r.exc||'',imgs:[...(r.imgs||[])]};
-  const opts=[['ح','حاضر'],['ن','نص يوم'],['غ','غياب'],['ج','أجازة'],['م','مرضي'],['مأ','مأمورية'],['حب','عن بعد'],['ر','راحة']];
+  const opts=[['ح','حاضر'],['ن','نص يوم'],['رب','ربع يوم'],['غ','غياب'],['ج','أجازة'],['م','مرضي'],['مأ','مأمورية'],['حب','عن بعد'],['ر','راحة']];
   openDlg(esc(e.name),`<p class="mute small" style="margin-top:0">${esc(dayLabel(d))} · دوامه ${esc(sh.start)} – ${esc(sh.end)} · ${esc(e.dept||'')}${r.at?` · آخر تسجيل: <b>${esc(r.who||(r.by?nameOf(r.by):(r.src==='bio'?'ملف البصمة':'—')))}</b> ${esc(whenTxt(r.at))}`:''}</p>
   <div class="dopts">${opts.map(([k,t])=>`<button type="button" class="dopt ${s===k?'on':''}" style="--c:${SC[k].c}" data-x="dst" data-v="${k}">${t}</button>`).join('')}</div>
   <form id="df" class="form" style="margin-top:14px">
@@ -884,9 +884,9 @@ function repData(d,dept){
       else if(s==='ج'||s==='م'){mark=s==='م'?'مرضي':'أجازة';kind='leave';K.leave++}
       else if(s==='مأ'||s==='حب'){mark=s==='مأ'?'مأمورية':'عن بعد';kind='trip';K.trip++}
       else if(s==='ر'){mark='راحة';kind='off'}
-      else{K.in++;if(s==='ن'){mark='نص يوم';kind='leave'}if(c.late){kind='late';K.late++}}
+      else{K.in++;if(PART.includes(s)){mark=s==='ن'?'نص يوم':'ربع يوم';kind='leave'}if(c.late){kind='late';K.late++}}
       if(+r.perm||r.exc==='paper'||r.exc==='fawry')K.perm+=(+r.perm||(['ج','م','مأ','حب'].includes(s)?0:1))?1:0;
-      const N=[];if(s==='مأ')N.push('مأمورية'+(r.in?' من '+ampm(r.in):'')+(r.out?' — رجع '+ampm(r.out):(today?' — لسه ما رجعش':''))+(r.autoTrip?' (بصم بدري)':''));if(r.lateIn&&!r.in)N.push('مفيش بصمة حضور — بصم '+ampm(r.lateIn)+' بس');if(c.late)N.push('متأخر '+hm(c.late));if(c.early&&c.early>(+r.perm||0))N.push('مشي بدري '+hm(c.early));if(+r.perm)N.push('إذن '+hm(+r.perm)+(r.comp?(c.comp?' بتعويض — عوّض '+hm(c.comp):' بتعويض — لسه ماعوّضش'):''));const SW={'غ':'غياب','ج':'أجازة','م':'مرضي','ن':'نص يوم'};if(SW[s]&&!wait&&!(s==='غ'&&r.lateIn))N.unshift(SW[s]);if(r.exc&&r.exc!=='none')N.push(EXC[r.exc]);else if(r.exc==='none'&&(s!=='ح'||c.late||c.early))N.push('بدون إذن');if(r.note)N.push(r.note);
+      const N=[];if(s==='مأ')N.push('مأمورية'+(r.in?' من '+ampm(r.in):'')+(r.out?' — رجع '+ampm(r.out):(today?' — لسه ما رجعش':''))+(r.autoTrip?' (بصم بدري)':''));if(r.lateIn&&!r.in)N.push('مفيش بصمة حضور — بصم '+ampm(r.lateIn)+' بس');if(c.late)N.push('متأخر '+hm(c.late));if(c.early&&c.early>(+r.perm||0))N.push('مشي بدري '+hm(c.early));if(+r.perm)N.push('إذن '+hm(+r.perm)+(r.comp?(c.comp?' بتعويض — عوّض '+hm(c.comp):' بتعويض — لسه ماعوّضش'):''));const SW={'غ':'غياب','ج':'أجازة','م':'مرضي','ن':'نص يوم','رب':'ربع يوم'};if(SW[s]&&!wait&&!(s==='غ'&&r.lateIn))N.unshift(SW[s]);if(r.exc&&r.exc!=='none')N.push(EXC[r.exc]);else if(r.exc==='none'&&(s!=='ح'||c.late||c.early))N.push('بدون إذن');if(r.note)N.push(r.note);
       return{name:e.name,title:e.title||'',mark,kind,in:r.in?ampm(r.in):(wait?'لسه':kind==='trip'?'مأمورية':''),out:r.out?ampm(r.out):'',note:N.join(' — ')}});
     return{dp,color:DEPC[di%DEPC.length],rows}});
   return{G,K,today};
@@ -1102,13 +1102,13 @@ function monthData(m,list=filt(S.emps.filter(e=>inMonth(e,m)))){
       o.cells.push({d,s,late:c.late,ot:c.ot||0,r,tier:td_,use,take,over,rem:o.rem,cs})}
     o.ex=mode==='balance'?o.balOver:Math.max(0,o.pool-AL);o.al=alertOf(o.pool,AL);
     return o});
-  const per=[];for(let i=1;i<=n;i++){const d=m+'-'+pad(i);let p=0,w=0;for(const o of rows){const s=o.cells[i-1].s;if(s&&s!=='ر'){w++;if(['ح','حب','مأ','ن'].includes(s))p++}}per.push({d,p,w})}
+  const per=[];for(let i=1;i<=n;i++){const d=m+'-'+pad(i);let p=0,w=0;for(const o of rows){const s=o.cells[i-1].s;if(s&&s!=='ر'){w++;if(['ح','حب','مأ','ن','رب'].includes(s))p++}}per.push({d,p,w})}
   return{rows,per,n};
 }
 function vMonth(){
   if(!S.emps.length)return emptyStaff();
   const m=S.month;watchMonth(m);const{rows,per,n}=monthData(m);
-  const tot=rows.reduce((a,o)=>(a.p+=o.c['ح']+o.c['حب']+o.c['مأ']+o.c['ن']/2,a.g+=o.c['غ']+o.c['ن']/2,a.l+=o.late,a.x+=o.al[1]==='bad'||o.al[1]==='warn'?1:0,a.w+=o.c['ح']+o.c['حب']+o.c['مأ']+o.c['ن']+o.c['غ'],a),{p:0,g:0,l:0,x:0,w:0});
+  const tot=rows.reduce((a,o)=>(a.p+=o.c['ح']+o.c['حب']+o.c['مأ']+o.c['ن']/2+o.c['رب']*0.75,a.g+=o.c['غ']+o.c['ن']/2+o.c['رب']/4,a.l+=o.late,a.x+=o.al[1]==='bad'||o.al[1]==='warn'?1:0,a.w+=o.c['ح']+o.c['حب']+o.c['مأ']+o.c['ن']+o.c['رب']+o.c['غ'],a),{p:0,g:0,l:0,x:0,w:0});
   const rate=tot.w?Math.round(tot.p/tot.w*100):0;
   const top=[...rows].sort((a,b)=>b.pool-a.pool).filter(o=>o.pool).slice(0,6);
   const maxW=Math.max(1,...per.map(x=>x.w));
@@ -1121,8 +1121,8 @@ function vMonth(){
   <div class="bars">${per.map(x=>`<div data-x="goday" data-d="${x.d}" style="cursor:pointer" title="${x.d}: ${x.p}/${x.w}"><i class="${x.w?'':'w'}" style="height:${x.w?Math.max(3,x.p/maxW*100):3}%"></i><small>${+x.d.slice(8)}</small></div>`).join('')}</div></div>
   <div class="card"><h2>أكتر استهلاك للـ${hrs(ALW(m))}</h2><ol class="top5" style="padding:0;margin:0;list-style:none">${top.map(o=>`<li><span>${esc(o.e.name)}</span><b class="num">${hm(o.pool)}</b></li>`).join('')||'<li class="mute">مفيش تأخيرات مسجلة 👌</li>'}</ol></div></div>
   <div class="card"><h2>ملخص التأخيرات والأذونات</h2><p class="mute small">${modeOf(m)==='balance'?`الرصيد ${hrs(ALW(m))} في الشهر. أي تأخير أو انصراف بدري أو إذن بيتخصم منه أوتوماتيك بالترتيب من أول الشهر (اليوم اللي عليه تأخير وإذن بيتحسب الأكبر فيهم بس). لما الرصيد يخلص، الدقايق اللي بعده بتتحسب بشرايح الوردية. اضغط الاسم تشوف تفاصيله يوم بيوم.`:`السماح ${hrs(ALW(m))} في الشهر (تأخير + انصراف بدري + أذونات). لحد ${S.cfg.t1}د منتظم · لحد ${ALW(m)}د مغطى بالسماح · لحد ${S.cfg.t3}د تنبيه · بعد كده خصم. اضغط الاسم تشوف تفاصيله.`}</p>
-  <div class="scroll"><table class="stack"><thead><tr><th>الموظف</th><th>حضور</th><th>غياب</th><th>أجازة/مرضي</th><th>عن بعد/مأمورية</th><th>نص يوم</th><th>لم يسجل</th><th>أيام تأخير</th><th>التأخير</th><th>مشي بدري</th><th>إذن</th><th>المستخدم من الـ${hrs(ALW(m))}</th><th>${modeOf(m)==='balance'?'الرصيد الفاضل':'زيادة للخصم'}</th>${modeOf(m)==='balance'?'<th>بعد الرصيد (شرايح)</th>':''}<th>الحالة</th></tr></thead><tbody>
-  ${rows.map(o=>`<tr><td><button class="btn sm" style="border:0;padding:0;min-height:0;text-align:start;white-space:normal" data-x="emp" data-e="${esc(o.e.id)}"><b>${esc(o.e.name)}</b></button><br><small class="mute">${esc(o.e.code||'')}</small></td><td class="num">${o.c['ح']}</td><td class="num">${o.c['غ']||'—'}</td><td class="num">${(o.c['ج']+o.c['م'])||'—'}</td><td class="num">${(o.c['حب']+o.c['مأ'])||'—'}</td><td class="num">${o.c['ن']||'—'}</td><td class="num">${o.none||'—'}</td><td class="num">${o.lateDays||'—'}</td><td class="num">${o.late||'—'}</td><td class="num">${o.early||'—'}</td><td class="num">${o.perm||'—'}</td><td class="num"><b>${hm(o.pool)}</b></td>${o.mode==='balance'?`<td class="num">${o.rem?hm(o.rem):'<b style="color:var(--r)">خلص</b>'}</td><td class="num">${o.balOver?o.balOver+' د'+(o.tierD?' · '+r2(o.tierD)+' يوم':''):'—'}</td>`:`<td class="num">${o.ex?o.ex+' د':'—'}</td>`}<td><span class="tag ${o.al[1]}">${o.al[0]}</span></td></tr>`).join('')}</tbody></table></div></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>الموظف</th><th>حضور</th><th>غياب</th><th>أجازة/مرضي</th><th>عن بعد/مأمورية</th><th>نص / ربع يوم</th><th>لم يسجل</th><th>أيام تأخير</th><th>التأخير</th><th>مشي بدري</th><th>إذن</th><th>المستخدم من الـ${hrs(ALW(m))}</th><th>${modeOf(m)==='balance'?'الرصيد الفاضل':'زيادة للخصم'}</th>${modeOf(m)==='balance'?'<th>بعد الرصيد (شرايح)</th>':''}<th>الحالة</th></tr></thead><tbody>
+  ${rows.map(o=>`<tr><td><button class="btn sm" style="border:0;padding:0;min-height:0;text-align:start;white-space:normal" data-x="emp" data-e="${esc(o.e.id)}"><b>${esc(o.e.name)}</b></button><br><small class="mute">${esc(o.e.code||'')}</small></td><td class="num">${o.c['ح']}</td><td class="num">${o.c['غ']||'—'}</td><td class="num">${(o.c['ج']+o.c['م'])||'—'}</td><td class="num">${(o.c['حب']+o.c['مأ'])||'—'}</td><td class="num">${o.c['ن']||(o.c['رب']?'':'—')}${o.c['رب']?`${o.c['ن']?' + ':''}ربع ×${o.c['رب']}`:''}</td><td class="num">${o.none||'—'}</td><td class="num">${o.lateDays||'—'}</td><td class="num">${o.late||'—'}</td><td class="num">${o.early||'—'}</td><td class="num">${o.perm||'—'}</td><td class="num"><b>${hm(o.pool)}</b></td>${o.mode==='balance'?`<td class="num">${o.rem?hm(o.rem):'<b style="color:var(--r)">خلص</b>'}</td><td class="num">${o.balOver?o.balOver+' د'+(o.tierD?' · '+r2(o.tierD)+' يوم':''):'—'}</td>`:`<td class="num">${o.ex?o.ex+' د':'—'}</td>`}<td><span class="tag ${o.al[1]}">${o.al[0]}</span></td></tr>`).join('')}</tbody></table></div></div>
   ${reasonsCard(rows)}
   <div class="card"><h2>كشف المؤثرات (زي الشيت)</h2><p class="mute small">كل خانة يوم. الخط الكهرماني تحت الحرف = اتأخر اليوم ده. اضغط أي خانة تفتح اليوم وتعدّله.</p>
   <div class="scroll"><table class="grid"><thead><tr><th class="nm">الموظف</th>${per.map(x=>`<th>${+x.d.slice(8)}<br><small>${DAYN[dow(x.d)].slice(0,2)}</small></th>`).join('')}</tr></thead><tbody>
@@ -1136,7 +1136,7 @@ function empDlg(id){
 }
 
 function reasonsCard(rows){
-  const L=[];let blank=0;for(const o of rows)for(const c of o.cells){if(!c.r){if(c.s==='غ')blank++;continue}const r=c.r;if(['غ','ن','ج','م','مأ'].includes(c.s)||+r.perm||r.note||c.late||r.exc||(c.s==='ح'&&!r.in&&!r.lateIn))L.push({o,c,r})}
+  const L=[];let blank=0;for(const o of rows)for(const c of o.cells){if(!c.r){if(c.s==='غ')blank++;continue}const r=c.r;if(['غ','ن','رب','ج','م','مأ'].includes(c.s)||+r.perm||r.note||c.late||r.exc||(c.s==='ح'&&!r.in&&!r.lateIn))L.push({o,c,r})}
   L.sort((a,b)=>a.c.d.localeCompare(b.c.d));
   return `<div class="card"><h2>الغياب والأذونات بأسبابها</h2><p class="mute small">كل يوم اتسجل فيه غياب أو أجازة أو نص يوم أو تأخير أو إذن، وبإذن ولا لأ. ${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length?`<span class="tag warn">${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length} لسه مش محدد بإذن ولا لأ</span>`:''} ${blank?`<span class="tag bad">${blank} يوم غياب من غير بصمة ولا تسجيل</span>`:''} ${(()=>{const k=L.filter(x=>x.c.s==='ح'&&!x.r.in&&!x.r.lateIn).length;return k?`<span class="tag bad">${k} «حاضر» من غير ساعة وصول — لازم تتكتب</span>`:''})()}</p>
   ${L.length?`<div class="scroll" style="max-height:380px;overflow:auto"><table class="stack"><thead><tr><th>اليوم</th><th>الموظف</th><th>الحالة</th><th>إذن (د)</th><th>بإذن؟</th><th>السبب / الملاحظة</th><th>سجّله</th></tr></thead><tbody>${L.map(x=>`<tr><td><button class="btn sm" style="border:0;min-height:0;padding:0" data-x="goday" data-d="${x.c.d}">${esc(DAYN[dow(x.c.d)])} ${+x.c.d.slice(8)}</button></td><td>${esc(x.o.e.name)}</td><td>${x.c.s?`<i class="dot" style="--c:${SC[x.c.s]?.c}">${esc(x.c.s)}</i> ${esc(SC[x.c.s]?.t||'')}`:''}${x.c.s==='ح'&&!x.r.in&&!x.r.lateIn?' <span class="tag bad">من غير ساعة وصول</span>':''}</td><td class="num">${+x.r.perm?x.r.perm+' د':''}</td><td>${x.r.exc?esc(EXC[x.r.exc]):'<span class="tag warn">مش محدد</span>'}${thumbs(x.r.imgs)?'<div class="thumbs">'+thumbs(x.r.imgs)+'</div>':''}</td><td>${x.r.note?esc(x.r.note):'<span class="mute">—</span>'}</td><td class="small">${esc(x.r.who||(x.r.by?nameOf(x.r.by):x.r.src==='bio'?'البصمة':''))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">مفيش غياب ولا أذونات مسجلة الشهر ده.</p>'}</div>`;
@@ -1181,11 +1181,11 @@ function payEmpDlg(id){
 
 function payCalc(m,o){
   const e=o.e,p={},lim=[todayStr(),(e.active===false&&e.left)?e.left:'9999'].sort()[0],wd=o.cells.filter(c=>c.d<=lim&&!isOff(c.d)).length;
-  const absAuto=o.c['غ']+(S.cfg.leaveDed?o.c['ج']:0)+(S.cfg.sickDed?o.c['م']:0)+o.c['ن']/2;
+  const absAuto=o.c['غ']+(S.cfg.leaveDed?o.c['ج']:0)+(S.cfg.sickDed?o.c['م']:0)+o.c['ن']/2+o.c['رب']/4;
   let unx=0;for(const c of o.cells)if(c.s==='غ'&&!(c.r?.exc&&c.r.exc!=='none'))unx++;
   const absEx=+S.cfg.absEx||1,absUn=+S.cfg.absUn||2,extraAuto=r2(unx*(absUn-1)+(o.c['غ']-unx)*(absEx-1)),extra=nv(p.extraOv,extraAuto);
   const abs=nv(p.absOv,absAuto),lateAuto=r2((modeOf(m)==='balance'?o.hourOver+o.compShort:Math.max(0,(modeOf(m)==='pool'?o.pool+o.compShort:o.poolNT)-ALW(m)))/60),lateH=nv(p.lateOv,lateAuto),tierAuto=r2(o.tierD||0),tierD=nv(p.tierOv,tierAuto);
-  const friQ=o.cells.filter(c=>isOff(c.d)&&['ح','مأ','حب','ن'].includes(c.s)).length,friAuto=r2(friQ*(+S.cfg.friRate||1.5)),fri=nv(p.fri,friAuto);
+  const friQ=o.cells.filter(c=>isOff(c.d)&&['ح','مأ','حب','ن','رب'].includes(c.s)).length,friAuto=r2(friQ*(+S.cfg.friRate||1.5)),fri=nv(p.fri,friAuto);
   const T=S.cfg.missTiers||[0,0.25,0.5,0.75,1];let missAuto=0;for(let k=1;k<=(o.miss||0);k++)missAuto+=T[Math.min(k,T.length)-1];missAuto=r2(missAuto);
   const miss=nv(p.missOv,missAuto),otAuto=r2((o.ot||0)/60),otH=nv(p.otHOv,otAuto),sh=shiftOf(e,m+'-28'),hours=r2(((tm(sh.end)-tm(sh.start)+1440)%1440)/60)||10;
   const pf=pfOf(e,m),adv=nv(p.adv,pf.adv),advNote=(p.advNote!==undefined&&p.advNote!=='')?p.advNote:pf.advNote,phone=nv(p.phone,pf.phone),models=nv(p.models,pf.models),ins=nv(p.ins,pf.ins),allow=nv(p.allow,pf.allow);
@@ -1261,7 +1261,7 @@ async function empXlsx(id){
   const e=S.emps.find(x=>x.id===id),m=S.month,{rows}=monthData(m,[e]),o=rows[0];if(!o)return;
   const A=[['كشف حضور وانصراف — '+e.name+' — '+monName(m)],[e.dept||'',e.title||'',shiftOf(e).start+' – '+shiftOf(e).end],[],['التاريخ','اليوم','الحالة','الحضور','الانصراف','التأخير (د)','انصراف بدري (د)','إذن (د)','من الرصيد (د)','الرصيد الفاضل (د)','بعد الرصيد (د)','شرايح (يوم)','ناقص تعويض (د)','السبب / ملاحظة']];
   o.cells.forEach(c=>{const r=c.r||{};A.push([c.d,DAYN[dow(c.d)],SC[c.s]?.t||'',r.in||r.lateIn||'',r.out||'',c.late||'',calc(e,c.r,c.d).early||'',+r.perm||'',c.take||'',c.use?c.rem:'',c.over||'',c.tier||'',c.cs||'',r.note||''])});
-  A.push([],['الإجمالي','',`غياب ${o.c['غ']} · أجازة ${o.c['ج']} · نص يوم ${o.c['ن']}`,'','',o.late,o.early,o.perm,o.balUsed,o.rem,o.balOver,r2(o.tierD)||'',o.compShort||'',`المستخدم من ${hrs(o.allow)}: ${hm(o.pool)}`]);
+  A.push([],['الإجمالي','',`غياب ${o.c['غ']} · أجازة ${o.c['ج']} · نص يوم ${o.c['ن']}${o.c['رب']?' · ربع يوم '+o.c['رب']:''}`,'','',o.late,o.early,o.perm,o.balUsed,o.rem,o.balOver,r2(o.tierD)||'',o.compShort||'',`المستخدم من ${hrs(o.allow)}: ${hm(o.pool)}`]);
   const w=XLSX.utils.aoa_to_sheet(A);w['!views']=[{RTL:true}];w['!cols']=[{wch:12},{wch:10},{wch:12},{wch:8},{wch:8},{wch:10},{wch:12},{wch:8},{wch:11},{wch:12},{wch:11},{wch:10},{wch:12},{wch:34}];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,w,'الكشف');wb.Workbook={Views:[{RTL:true}]};
   const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});
