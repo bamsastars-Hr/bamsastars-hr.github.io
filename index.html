@@ -742,7 +742,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261217211759';
+const BUILD='20261217212555';
 async function verCheck(){try{if(location.protocol==='file:')return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;
   const busy=$('#dlg')?.open||$('#sync')?.classList.contains('saving');if(!busy){try{sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(!$('#updBar')){const d=document.createElement('div');d.id='updBar';d.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#203864;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';d.textContent='في نسخة جديدة من البرنامج — دوس هنا للتحديث';d.onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}}
@@ -866,6 +866,7 @@ function daySave(){
   const f=new FormData($('#df')),d=S.date,def=defSt(d);
   const p={st:DX.st===def?'':DX.st,in:f.get('in')||'',out:f.get('out')||'',lateM:f.get('lateM')===''?'':+f.get('lateM'),perm:f.get('perm')===''?'':+f.get('perm'),note:String(f.get('note')||'').trim(),comp:f.get('comp')?1:''};
   const old=rec(d,DX.id)||{},e=S.emps.find(x=>x.id===DX.id),tmp={...old,...p,exc:DX.exc,imgs:DX.imgs};
+  if(stOf(tmp,d)==='ح'&&!tmp.in&&!tmp.lateIn){toast('مينفعش «حاضر» من غير ساعة وصول — اكتب وصل الساعة كام، أو اختار حالة تانية (مأمورية / عن بعد / غياب…)');document.querySelector('#dlg [name=in]')?.focus();return}
   if(needsExc(e,tmp,d)&&!DX.exc){toast('اختار: بإذن ولا بدون إذن؟');document.querySelector('.excbox')?.scrollIntoView({block:'center'});return}
   setRec(d,DX.id,{...p,exc:DX.exc||'',imgs:DX.imgs.length?DX.imgs:'',src:old.src});$('#dlg').close();render();toast('اتسجل ✓');
 }
@@ -1135,10 +1136,10 @@ function empDlg(id){
 }
 
 function reasonsCard(rows){
-  const L=[];let blank=0;for(const o of rows)for(const c of o.cells){if(!c.r){if(c.s==='غ')blank++;continue}const r=c.r;if(['غ','ن','ج','م','مأ'].includes(c.s)||+r.perm||r.note||c.late||r.exc)L.push({o,c,r})}
+  const L=[];let blank=0;for(const o of rows)for(const c of o.cells){if(!c.r){if(c.s==='غ')blank++;continue}const r=c.r;if(['غ','ن','ج','م','مأ'].includes(c.s)||+r.perm||r.note||c.late||r.exc||(c.s==='ح'&&!r.in&&!r.lateIn))L.push({o,c,r})}
   L.sort((a,b)=>a.c.d.localeCompare(b.c.d));
-  return `<div class="card"><h2>الغياب والأذونات بأسبابها</h2><p class="mute small">كل يوم اتسجل فيه غياب أو أجازة أو نص يوم أو تأخير أو إذن، وبإذن ولا لأ. ${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length?`<span class="tag warn">${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length} لسه مش محدد بإذن ولا لأ</span>`:''} ${blank?`<span class="tag bad">${blank} يوم غياب من غير بصمة ولا تسجيل</span>`:''}</p>
-  ${L.length?`<div class="scroll" style="max-height:380px;overflow:auto"><table class="stack"><thead><tr><th>اليوم</th><th>الموظف</th><th>الحالة</th><th>إذن (د)</th><th>بإذن؟</th><th>السبب / الملاحظة</th><th>سجّله</th></tr></thead><tbody>${L.map(x=>`<tr><td><button class="btn sm" style="border:0;min-height:0;padding:0" data-x="goday" data-d="${x.c.d}">${esc(DAYN[dow(x.c.d)])} ${+x.c.d.slice(8)}</button></td><td>${esc(x.o.e.name)}</td><td>${x.c.s?`<i class="dot" style="--c:${SC[x.c.s]?.c}">${esc(x.c.s)}</i> ${esc(SC[x.c.s]?.t||'')}`:''}</td><td class="num">${+x.r.perm?x.r.perm+' د':''}</td><td>${x.r.exc?esc(EXC[x.r.exc]):'<span class="tag warn">مش محدد</span>'}${thumbs(x.r.imgs)?'<div class="thumbs">'+thumbs(x.r.imgs)+'</div>':''}</td><td>${x.r.note?esc(x.r.note):'<span class="mute">—</span>'}</td><td class="small">${esc(x.r.who||(x.r.by?nameOf(x.r.by):x.r.src==='bio'?'البصمة':''))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">مفيش غياب ولا أذونات مسجلة الشهر ده.</p>'}</div>`;
+  return `<div class="card"><h2>الغياب والأذونات بأسبابها</h2><p class="mute small">كل يوم اتسجل فيه غياب أو أجازة أو نص يوم أو تأخير أو إذن، وبإذن ولا لأ. ${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length?`<span class="tag warn">${L.filter(x=>needsExc(x.o.e,x.r,x.c.d)&&!x.r.exc).length} لسه مش محدد بإذن ولا لأ</span>`:''} ${blank?`<span class="tag bad">${blank} يوم غياب من غير بصمة ولا تسجيل</span>`:''} ${(()=>{const k=L.filter(x=>x.c.s==='ح'&&!x.r.in&&!x.r.lateIn).length;return k?`<span class="tag bad">${k} «حاضر» من غير ساعة وصول — لازم تتكتب</span>`:''})()}</p>
+  ${L.length?`<div class="scroll" style="max-height:380px;overflow:auto"><table class="stack"><thead><tr><th>اليوم</th><th>الموظف</th><th>الحالة</th><th>إذن (د)</th><th>بإذن؟</th><th>السبب / الملاحظة</th><th>سجّله</th></tr></thead><tbody>${L.map(x=>`<tr><td><button class="btn sm" style="border:0;min-height:0;padding:0" data-x="goday" data-d="${x.c.d}">${esc(DAYN[dow(x.c.d)])} ${+x.c.d.slice(8)}</button></td><td>${esc(x.o.e.name)}</td><td>${x.c.s?`<i class="dot" style="--c:${SC[x.c.s]?.c}">${esc(x.c.s)}</i> ${esc(SC[x.c.s]?.t||'')}`:''}${x.c.s==='ح'&&!x.r.in&&!x.r.lateIn?' <span class="tag bad">من غير ساعة وصول</span>':''}</td><td class="num">${+x.r.perm?x.r.perm+' د':''}</td><td>${x.r.exc?esc(EXC[x.r.exc]):'<span class="tag warn">مش محدد</span>'}${thumbs(x.r.imgs)?'<div class="thumbs">'+thumbs(x.r.imgs)+'</div>':''}</td><td>${x.r.note?esc(x.r.note):'<span class="mute">—</span>'}</td><td class="small">${esc(x.r.who||(x.r.by?nameOf(x.r.by):x.r.src==='bio'?'البصمة':''))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">مفيش غياب ولا أذونات مسجلة الشهر ده.</p>'}</div>`;
 }
 
 /* ===== المؤثرات الشهرية (من غير رواتب) ===== */
@@ -1418,7 +1419,7 @@ const V=$('#view');
 V.addEventListener('click',async ev=>{
   const b=ev.target.closest('[data-st],[data-x]');if(!b)return;
   if(b.dataset.st&&RO())return;
-  if(b.dataset.st){const id=b.closest('tr').dataset.e,cur=stOf(rec(S.date,id)),nv=cur===b.dataset.st?'':b.dataset.st;setRec(S.date,id,{st:nv});updRow(id);if(NOTEPH[nv]){const n=V.querySelector(`tr[data-e="${CSS.escape(id)}"] input[data-f=note]`);if(n&&!n.value)n.focus()}return}
+  if(b.dataset.st){const id=b.closest('tr').dataset.e,r0=rec(S.date,id),cur=stOf(r0),nv=cur===b.dataset.st?'':b.dataset.st;if(nv==='ح'&&!r0?.in&&!r0?.lateIn){toast('مفيش بصمة — اكتب وصل الساعة كام في خانة الحضور، وهو هيتسجل «حاضر» لوحده');const n=V.querySelector(`tr[data-e="${CSS.escape(id)}"] input[data-f=in]`);if(n)n.focus();else dayDlg(id);return}setRec(S.date,id,{st:nv});updRow(id);if(NOTEPH[nv]){const n=V.querySelector(`tr[data-e="${CSS.escape(id)}"] input[data-f=note]`);if(n&&!n.value)n.focus()}return}
   act(b);
 });
 $('#dlg').addEventListener('change',ev=>{const t=ev.target;if(t.dataset.pf){S.pf=S.pf||PF0();const f={...(S.pf.fixed[t.dataset.e]||{})};if(t.value==='')delete f[t.dataset.pf];else f[t.dataset.pf]=+t.value;S.pf.fixed[t.dataset.e]=f;savePF().then(()=>{render();toast('اتحفظ ✓')});return}if(t.dataset.lp){const[k,i,mm]=t.dataset.lp.split('|'),l=(S.pf[k]||[]).find(x=>x.id===i);if(l){l.paid={...(l.paid||{}),[mm]:t.value===''?undefined:+t.value};savePF().then(()=>{payEmpDlg(l.emp);render()})}return}if(t.id==='dimg'&&t.files[0]){upImg(t.files[0]);t.value='';return}if(t.id==='qa-d'){const all=S.emps.filter(e=>e.active!==false&&(e.dept||'بدون قسم')===t.value);$('#qa-e').innerHTML='<option value="">اختار الموظف…</option>'+all.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}else if(t.id==='qa-e'&&t.value)dayDlg(t.value)});
@@ -1431,7 +1432,7 @@ async function act(b){
   else if(x==='today'){S.date=todayStr();render()}
   else if(x==='goday'){S.date=b.dataset.d;location.hash='#today'}
   else if(x==='mon'){const[y,m]=S.month.split('-').map(Number);const t=new Date(y,m-1+(+b.dataset.n),1);S.month=t.getFullYear()+'-'+pad(t.getMonth()+1);render()}
-  else if(x==='allpresent'){let n=0;for(const e of S.emps.filter(e=>e.active!==false))if(!stOf(rec(S.date,e.id))){const r=rec(S.date,e.id)||{};S.days[S.date]=S.days[S.date]||{recs:{}};S.days[S.date].recs[e.id]={...r,st:'ح'};n++}if(n)markDirty(S.date);toast(n?`اتسجل حضور ${n} موظف`:'الكل متسجل خلاص');render()}
+  else if(x==='allpresent'){toast('مينفعش تسجيل «حاضر» للكل — كل واحد لازم يكون ليه ساعة وصول')}
   else if(x==='allrest'){for(const e of S.emps.filter(e=>e.active!==false)){const r=rec(S.date,e.id)||{};if(!stOf(r)){S.days[S.date]=S.days[S.date]||{recs:{}};S.days[S.date].recs[e.id]={...r,st:'ر'}}}markDirty(S.date);render()}
   else if(x==='parsepaste'){const t=$('#paste').value;if(t.trim())doImport(splitText(normAr(t)))}
   else if(x==='impsave')impSave();
