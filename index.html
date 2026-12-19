@@ -427,8 +427,8 @@ tr.off td{opacity:.55}
 .slip td.cm{height:70px;padding:0}
 .slip textarea{width:100%;height:70px;border:0;resize:none;font:inherit;font-size:15px;font-weight:700;text-align:center;background:transparent;color:#111;padding:6px}
 .slip small{font-weight:400;color:#555;font-size:11px}
-.salgh{grid-column:1/-1;margin:8px 0 0;font-size:18px}
-@media print{body.pv-sal .noprint,body.pv-sal header,body.pv-sal nav,body.pv-sal .top{display:none!important}@page{size:A4;margin:8mm}body.pv-sal main,body.pv-sal #view{max-width:none!important;padding:0!important;margin:0!important}body.pv-sal .slips{grid-template-columns:repeat(2,minmax(0,1fr));gap:6mm 5mm}body.pv-sal .slip table{table-layout:fixed;font-size:9.5px}body.pv-sal .slip td{height:20px;padding:2px 3px;white-space:normal!important}body.pv-sal .slip td.nmc{font-size:12px}body.pv-sal .slip td.net,body.pv-sal .slip td.mon{font-size:13px}body.pv-sal .slip td.v,body.pv-sal .slip td.tot{font-size:11px}body.pv-sal .slip small{font-size:8px}body.pv-sal .slip td.cm,body.pv-sal .slip textarea{height:42px;font-size:11px}body.pv-sal textarea::placeholder{color:transparent}body.pv-sal .salgh{display:none}body.pv-sal .card{border:0;padding:0;box-shadow:none}}
+.salgh{grid-column:1/-1;margin:22px 0 2px;padding:8px 12px;font-size:20px;font-weight:900;background:#203864;color:#fff;border-radius:6px;break-after:avoid;page-break-after:avoid}.salgh:first-child{margin-top:0}
+@media print{body.pv-sal .noprint,body.pv-sal header,body.pv-sal nav,body.pv-sal .top{display:none!important}@page{size:A4;margin:8mm}body.pv-sal main,body.pv-sal #view{max-width:none!important;padding:0!important;margin:0!important}body.pv-sal .slips{grid-template-columns:repeat(2,minmax(0,1fr));gap:6mm 5mm}body.pv-sal .slip table{table-layout:fixed;font-size:9.5px}body.pv-sal .slip td{height:20px;padding:2px 3px;white-space:normal!important}body.pv-sal .slip td.nmc{font-size:12px}body.pv-sal .slip td.net,body.pv-sal .slip td.mon{font-size:13px}body.pv-sal .slip td.v,body.pv-sal .slip td.tot{font-size:11px}body.pv-sal .slip small{font-size:8px}body.pv-sal .slip td.cm,body.pv-sal .slip textarea{height:42px;font-size:11px}body.pv-sal textarea::placeholder{color:transparent}body.pv-sal .salgh{font-size:14px;padding:4px 10px;margin:4mm 0 1mm;-webkit-print-color-adjust:exact;print-color-adjust:exact;border-top:0}body.pv-sal .slip td.nmc,body.pv-sal .slip td.mon,body.pv-sal .slip td.l,body.pv-sal .slip td.sec{-webkit-print-color-adjust:exact;print-color-adjust:exact}body.pv-sal .card{border:0;padding:0;box-shadow:none}}
 .payscroll{overflow:auto;max-height:calc(100vh - var(--topH,70px) - 14px);scroll-margin-top:calc(var(--topH,70px) + 6px);border-radius:8px;border:1px solid var(--line)}
 .pay thead th:nth-child(1),.pay tbody tr:not(.dept) td:nth-child(1){position:sticky;inset-inline-start:0;min-width:38px;width:38px}
 .pay thead th:nth-child(2),.pay tbody tr:not(.dept) td:nth-child(2){position:sticky;inset-inline-start:38px;border-inline-end:2px solid var(--line)}
@@ -776,7 +776,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261219205214';
+const BUILD='20261219210720';
 async function verCheck(){try{if(location.protocol==='file:')return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;
   const busy=$('#dlg')?.open||$('#sync')?.classList.contains('saving');if(!busy){try{sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(!$('#updBar')){const d=document.createElement('div');d.id='updBar';d.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#203864;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';d.textContent='في نسخة جديدة من البرنامج — دوس هنا للتحديث';d.onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}}
@@ -1197,7 +1197,7 @@ function pfOf(e,m){const P=S.pf||PF0(),fx=P.fixed?.[e.id]||{};
   const LS=(P.loans||[]).filter(l=>l.emp===e.id&&l.start<=m),MS=(P.models||[]).filter(l=>l.emp===e.id&&l.start<=m),PS=(P.pens||[]).filter(l=>l.emp===e.id&&l.start<=m);
   let adv=0,mod=0;const notes=[];for(const l of LS){const p=planOf(l,m);adv+=p.ded;if(p.ded||p.rem>0)notes.push(`سلفة ${l.amount} من ${fmtM(l.start)}: قسط ${p.ded} — المتبقي ${p.rem}`)}
   for(const l of MS){mod+=planOf(l,m).ded}let pen=0;const pn=[];for(const l of PS){const d=planOf(l,m).ded;if(d){pen+=d;if(l.note||l.desc)pn.push(l.desc||l.note)}}
-  let trav=0,ax=0;const tn=[];for(const l of (P.trav||[]).filter(l=>l.emp===e.id&&l.month===m)){if(l.type==='allow')ax+=+l.amount||0;else trav+=+l.amount||0;if(l.note)tn.push(l.note)}
+  let trav=0,ax=0;const tn=[];for(const l of (P.trav||[]).filter(l=>l.emp===e.id&&l.month===m)){if(l.type==='allow')ax+=+l.amount||0;else{trav+=+l.amount||0;if(l.note)tn.push(l.note)}}
   return{adv:r2(adv),advNote:notes.join(' | '),models:r2(mod),pen:r2(pen),penNote:pn.join(' | '),phone:+fx.phone||0,ins:+fx.ins||0,allow:r2((+fx.allow||0)+ax),trav:r2(trav),travNote:tn.join(' | ')}}
 async function savePF(){S.pf=S.pf||PF0();if(DB){try{setSync('saving');await DB.doc('pay/fixed').set(S.pf);setSync('ok')}catch(x){setSync('err');toast('مقدرناش نحفظ — جرّب تاني')}}else{saveLocal();setSync('ok')}}
 function travSec(id,m){const L=(S.pf.trav||[]).filter(l=>l.emp===id).sort((a,b)=>b.month.localeCompare(a.month)||(b.at||0)-(a.at||0));
@@ -1211,23 +1211,32 @@ function editLoanDlg(k,i){if(!OWNER){toast('التعديل للأدمن بس');r
   `<button class="btn" data-x="payemp" data-e="${esc(l.emp)}">رجوع</button><button class="btn pri" data-x="saveloan" data-k="${k}" data-i="${esc(i)}">حفظ التعديل</button>`)}
 let SALDIRTY=false;const SALN0=()=>({hist:{}});
 const salOf=(id,m)=>{let a=null;for(const h of (S.sal?.hist?.[id]||[]))if(h.from<=m&&(!a||h.from>=a.from))a=h;return a};
-const SNOTE={};function watchSalNote(m){if(MODE!=='db'||!OWNER||SNOTE[m])return;SNOTE[m]=DB.doc('sal/notes-'+m).onSnapshot(s=>{if(SNOTE['d'+m])return;S.snote=S.snote||{};S.snote[m]=s.exists?(s.data()?.notes||{}):{};soft()},()=>{SNOTE[m]=null})}
+const SNOTE={};function watchSalNote(m){if(MODE!=='db'||!OWNER||SNOTE[m])return;SNOTE[m]=DB.doc('sal/notes-'+m).onSnapshot(s=>{if(SNOTE['d'+m])return;S.snote=S.snote||{};S.snote[m]=s.exists?(s.data()?.notes||{}):{};soft()},()=>{SNOTE[m]=null});DB.doc('sal/adj-'+m).onSnapshot(s=>{if(SNOTE['a'+m])return;S.sadj=S.sadj||{};S.sadj[m]=s.exists?(s.data()?.adj||{}):{};soft()},()=>{})}
 const fmtN=v=>{v=Math.round(+v||0);return v?v.toLocaleString('en-US'):'0'};
-function slipOf(m,x){const E=+(salOf(x.e.id,m)?.amt)||0,day=E/30,hrsd=x.hours||10,otR=+S.cfg.otRate||1.5;
-  const ab=day*(x.gTot||0),lt=Math.round(day/hrsd*(x.lateH||0)*100)/100+Math.round(day*(x.tierD||0)*100)/100,fr=day*(x.friQ?x.fri:0),ot=Math.round(day/hrsd*(x.otH||0)*otR*100)/100;
-  const D=[['غياب',ab,x.gTot?r2(x.gTot)+' يوم':''],['تأخيرات',lt,[x.tierD?r2(x.tierD)+' يوم شرايح':'',x.lateH?r2(x.lateH)+' س':''].filter(Boolean).join(' + ')],['سلفة',x.adv||0,''],['تليفون',x.phone||0,'']];
-  if(x.pen)D.push(['جزاءات',x.pen,x.penNote||'']);if(x.models)D.push(['موديلات',x.models,'']);if(x.ins)D.push(['تأمين',x.ins,'']);
-  const A=[['إضافي',ot,x.otH?r2(x.otH)+' س':''],['بـدل',x.allow||0,'']];if(fr)A.push(['إضافي الجمعة',fr,x.friQ?x.fri+' يوم':'']);if(x.trav)A.push(['عمولة سفر',x.trav,x.pf?.travNote||'']);
-  const dt=D.reduce((a,r)=>a+(+r[1]||0),0),at=A.reduce((a,r)=>a+(+r[1]||0),0);return{E,D,A,dt,at,net:E+at-dt}}
+const SLK=[['abs','غياب','d'],['late','تأخيرات','d'],['adv','سلفة','d'],['phone','تليفون','d'],['pen','جزاءات','d'],['models','موديلات','d'],['ins','تأمين','d'],['ot','إضافي','a'],['trav','عمولة سفر','a'],['allow','بـدل','a'],['fri','إضافي الجمعة','a']];
+const SLALWAYS=['abs','late','adv','phone','ot','trav'];
+function slipOf(m,x){const E=+(salOf(x.e.id,m)?.amt)||0,day=E/30,hrsd=x.hours||10,otR=+S.cfg.otRate||1.5,adj=(S.sadj?.[m]||{})[x.e.id]||{};
+  const auto={abs:day*(x.gTot||0),late:Math.round(day/hrsd*(x.lateH||0)*100)/100+Math.round(day*(x.tierD||0)*100)/100,adv:x.adv||0,phone:x.phone||0,pen:x.pen||0,models:x.models||0,ins:x.ins||0,ot:Math.round(day/hrsd*(x.otH||0)*otR*100)/100,trav:x.trav||0,allow:x.allow||0,fri:day*(x.friQ?x.fri:0)};
+  const info={abs:x.gTot?r2(x.gTot)+' يوم':'',late:[x.tierD?r2(x.tierD)+' يوم شرايح':'',x.lateH?r2(x.lateH)+' س':''].filter(Boolean).join(' + '),pen:x.penNote||'',ot:x.otH?r2(x.otH)+' س':'',trav:x.pf?.travNote||'',fri:x.friQ?x.fri+' يوم':''};
+  const val={},chg={};for(const[k]of SLK){const o=adj[k];if(o!==undefined&&o!==''&&o!==null){val[k]=+o;chg[k]=Math.round(+o)!==Math.round(auto[k])}else val[k]=auto[k]}
+  const mk=t=>SLK.filter(([k,,g])=>g===t&&(SLALWAYS.includes(k)||val[k]||chg[k])).map(([k,l])=>[l,val[k],chg[k]?'':info[k]||'',k,chg[k]?auto[k]:null]);
+  const D=mk('d'),A=mk('a'),dt=D.reduce((a,r)=>a+(+r[1]||0),0),at=A.reduce((a,r)=>a+(+r[1]||0),0);return{E,D,A,dt,at,net:E+at-dt,auto,val,adj,info}}
 function slipHTML(m,x,i){const s=slipOf(m,x),n=Math.max(s.D.length,s.A.length,5),note=(S.snote?.[m]||{})[x.e.id]||'';
-  const cell=r=>r?`<td class="l">${esc(r[0])}${r[2]?`<br><small>${esc(r[2])}</small>`:''}</td><td class="v">${fmtN(r[1])}</td>`:'<td></td><td></td>';
+  const cell=r=>r?`<td class="l">${esc(r[0])}${r[2]?`<br><small>${esc(r[2])}</small>`:''}</td><td class="v">${fmtN(r[1])}${r[4]!==null&&r[4]!==undefined?`<br><small class="noprint" style="color:#c00">معدّل · كان ${fmtN(r[4])}</small>`:''}</td>`:'<td></td><td></td>';
   const left=[['راتب أساسي',s.E?fmtN(s.E):'—'],null,['إجمالي الإستقطاعات',fmtN(s.dt)],null,['إجمالي الإستحقاق',fmtN(s.at)]];
   let rows='';for(let k=0;k<n;k++){const L=left[k];rows+=`<tr>${L?`<td class="l">${L[0]}</td><td class="v">${L[1]}</td>`:'<td></td><td></td>'}${cell(s.D[k])}${cell(s.A[k])}</tr>`}
   return `<div class="slip"><table><tr><td class="l">كود الموظف</td><td>${esc(x.e.code||'')}</td><td class="l">إسم الموظف</td><td class="nmc" colspan="2">${esc(x.e.name)}<br><small>${esc(x.e.title||'')}</small></td><td class="mon"><small style="color:#111">راتب عن شهر</small><br>${+m.slice(5)}</td></tr>
   <tr><td colspan="2"></td><td class="sec" colspan="2">بيان الإستقطاعات</td><td class="sec" colspan="2">بيان الإستحقاقات</td></tr>${rows}
   <tr><td colspan="2"></td><td class="l">الإجمالي</td><td class="tot">${fmtN(s.dt)}</td><td class="l">الإجمالي</td><td class="tot">${fmtN(s.at)}</td></tr>
   <tr><td class="l" colspan="2" style="font-size:16px">تعليق الإدارة</td><td class="cm" colspan="4"><textarea data-snote="${esc(x.e.id)}" placeholder="اكتب تعليقك هنا…">${esc(note)}</textarea></td></tr>
-  <tr><td class="l">إجمالي الراتب</td><td class="net">${s.E?fmtN(s.net):'—'}</td><td class="l" colspan="2">إعتماد مدير الموارد البشرية</td><td colspan="2"></td></tr></table></div>`}
+  <tr><td class="l">إجمالي الراتب</td><td class="net">${s.E?fmtN(s.net):'—'}</td><td class="l" colspan="2">إعتماد مدير الموارد البشرية</td><td colspan="2"></td></tr></table><div class="noprint" style="padding:6px;text-align:center;border-top:1px solid #ccc"><button class="btn sm" data-x="sladj" data-e="${esc(x.e.id)}">✎ تعديل الورقة${Object.keys(s.adj).length?' (فيها تعديل)':''}</button></div></div>`}
+function slipAdjDlg(id){if(!OWNER)return;const m=S.month,all=S.emps.filter(e=>inMonth(e,m)),{rows}=monthData(m,all),o=rows.find(o=>o.e.id===id);if(!o)return;const x=payCalc(m,o),s=slipOf(m,x),note=(S.snote?.[m]||{})[id]||'';
+  const row=([k,l,g])=>`<tr><td><b>${l}</b>${s.info[k]?`<br><small class="mute">${esc(s.info[k])}</small>`:''}</td><td class="num">${fmtN(s.auto[k])}</td><td><input class="in" type="number" step="any" data-adj="${k}" value="${s.adj[k]!==undefined?esc(s.adj[k]):''}" placeholder="تلقائي" style="max-width:120px"></td></tr>`;
+  openDlg('تعديل ورقة '+esc(o.e.name)+' — '+esc(monName(m)),`<p class="mute small">سيب الخانة فاضية = الرقم التلقائي من المؤثرات. اكتب رقم (بالجنيه) = هو اللي يتحط في الورقة. مثلًا عايز تلغي الغياب: اكتب 0. التعديل ده للورقة دي بس ومش بيغيّر المؤثرات ولا حساب السلف.</p>
+  <div class="scroll"><table><thead><tr><th>البند</th><th>التلقائي</th><th>في الورقة</th></tr></thead><tbody><tr class="dept"><td colspan="3"><b>الإستقطاعات</b></td></tr>${SLK.filter(r=>r[2]==='d').map(row).join('')}<tr class="dept"><td colspan="3"><b>الإستحقاقات</b></td></tr>${SLK.filter(r=>r[2]==='a').map(row).join('')}</tbody></table></div>
+  <label style="display:block;margin-top:10px">تعليق الإدارة<textarea class="in" id="adjnote" rows="3" placeholder="مثلًا: تم إلغاء خصم يومين غياب">${esc(note)}</textarea></label>`,
+  `<button class="btn" data-x="close">إلغاء</button><button class="btn" data-x="sladjclr" data-e="${esc(id)}">رجّع كله تلقائي</button><button class="btn pri" data-x="sladjsave" data-e="${esc(id)}">حفظ</button>`)}
+async function saveSalDoc(kind,m,obj){SNOTE[kind+m]=1;setSync('saving');try{await DB.doc('sal/'+(kind==='a'?'adj-':'notes-')+m).set(kind==='a'?{adj:obj}:{notes:obj});setSync('ok');return true}catch(e){setSync('err');toast('مقدرناش نحفظ — جرّب تاني');return false}finally{setTimeout(()=>{SNOTE[kind+m]=0},3000)}}
 function vSal(){if(!OWNER)return'';const m=S.month;watchSalNote(m);watchPunch(m);const all=S.emps.filter(e=>inMonth(e,m)),{rows}=monthData(m,all),R=rows.map(o=>payCalc(m,o));
   const groups=PAYG.map(g=>({g,L:R.filter(x=>payGroup(x.e)===g)})).filter(x=>x.L.length),miss=R.filter(x=>!salOf(x.e.id,m)).length,sumNet=R.filter(x=>salOf(x.e.id,m)).reduce((a,x)=>a+slipOf(m,x).net,0);
   const ed=S.salEdit;
@@ -1549,6 +1558,10 @@ async function act(b){
   else if(x==='pickday2'){const d=$('#pkd').value;if(!d)return;S.date=d;watchMonth(d.slice(0,7));const id=b.dataset.e;setTimeout(()=>dayDlg(id),700)}
   else if(x==='addloan'){const k=b.dataset.k,id=b.dataset.e,amt=+$('#n_'+k+'_amt').value,mon=+$('#n_'+k+'_mon').value,st=$('#n_'+k+'_st').value;if(!(amt>0)||!st||(k==='loans'&&!(mon>0))){toast(k==='loans'?'اكتب المبلغ والقسط وأول شهر':'اكتب المبلغ والشهر');return}S.pf=S.pf||PF0();(S.pf[k]=S.pf[k]||[]).push({id:k[0]+Date.now().toString(36),emp:id,amount:amt,monthly:mon>0?mon:0,start:st,desc:k!=='loans'?($('#n_'+k+'_desc')?.value||'').trim():undefined,note:($('#n_'+k+'_note').value||'').trim(),at:Date.now()});await savePF();payEmpDlg(id);render();toast('اتضاف ✓')}
   else if(x==='addtrav'){const id=b.dataset.e,amt=+$('#n_trav_amt').value,mm=$('#n_trav_m').value;if(!(amt>0)||!mm){toast('اكتب المبلغ والشهر');return}S.pf=S.pf||PF0();(S.pf.trav=S.pf.trav||[]).push({id:'t'+Date.now().toString(36),emp:id,type:$('#n_trav_type').value,amount:amt,month:mm,note:($('#n_trav_note').value||'').trim(),by:S.user||'',at:Date.now()});await savePF();payEmpDlg(id);render();toast('اتضاف ✓')}
+  else if(x==='sladj')slipAdjDlg(b.dataset.e);
+  else if(x==='sladjsave'||x==='sladjclr'){if(!OWNER)return;const id=b.dataset.e,m=S.month;S.sadj=S.sadj||{};const A={...(S.sadj[m]||{})},o={};if(x==='sladjsave')document.querySelectorAll('#dlg [data-adj]').forEach(i=>{if(i.value!=='')o[i.dataset.adj]=+i.value});if(Object.keys(o).length)A[id]=o;else delete A[id];S.sadj[m]=A;
+    const nv=x==='sladjsave'?($('#adjnote')?.value||'').trim():null;let ok=await saveSalDoc('a',m,A);if(nv!==null){S.snote=S.snote||{};const N={...(S.snote[m]||{})};if(nv)N[id]=nv;else delete N[id];S.snote[m]=N;ok=(await saveSalDoc('d',m,N))&&ok}
+    if(ok){$('#dlg').close();toast('اتحفظت الورقة ✓')}render()}
   else if(x==='saledit'){S.salEdit=!S.salEdit;render()}
   else if(x==='salprint'){document.body.classList.add('pv-sal');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('pv-sal'),500)},50)}
   else if(x==='salsave'){if(!OWNER)return;const ch=[...document.querySelectorAll('[data-sal]')].filter(i=>i.value!=='');if(!ch.length){toast('مفيش راتب اتغيّر');return}
