@@ -789,7 +789,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261220174128';
+const BUILD='20261220174626';
 async function verCheck(){try{if(location.protocol==='file:')return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;
   const busy=$('#dlg')?.open||$('#sync')?.classList.contains('saving');if(!busy){try{sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(!$('#updBar')){const d=document.createElement('div');d.id='updBar';d.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#203864;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';d.textContent='في نسخة جديدة من البرنامج — دوس هنا للتحديث';d.onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}}
@@ -933,7 +933,7 @@ function msnNewDlg(){S.nmE=S.nmE||[];const opts=S.emps.filter(e=>e.active!==fals
    <div id="nm_ownbox" style="display:${S.nmOwn?'flex':'none'};gap:6px;align-items:center;margin-top:4px"><input class="in" type="number" id="nm_eh" min="0" max="168" placeholder="0" value="${esc(S.nmEh||'')}" style="max-width:80px"> ساعة <input class="in" type="number" id="nm_em" min="0" max="59" placeholder="0" value="${esc(S.nmEm||'')}" style="max-width:80px"> دقيقة</div></div>
   <label>البديل (اختياري)<input class="in" id="nm_dep" list="nm_names" placeholder="🔍 اختار الاسم" value="${esc(S.nmDp||'')}"></label>
   <div style="grid-column:1/-1;background:#eef4ff;border:2px solid #2f6fd6;border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-   <div style="grid-column:1/-1;font-weight:800;color:#1d4fa8">👔 مين عارف بالمأمورية؟</div>
+   <div style="grid-column:1/-1;font-weight:800;color:#1d4fa8">✅ الموافقين على المأمورية</div>
    <label style="color:#1d4fa8;font-weight:700">المسؤول المباشر *<input class="in" id="nm_sup" list="nm_names" placeholder="🔍 اختار الاسم" value="${esc(S.nmS||'')}" style="border-color:#2f6fd6;background:#fff"></label>
    <label style="color:#1d4fa8;font-weight:700">مدير القسم *<input class="in" id="nm_mgr" list="nm_names" placeholder="🔍 اختار الاسم" value="${esc(S.nmM||'')}" style="border-color:#2f6fd6;background:#fff"></label></div><datalist id="nm_names">${S.emps.filter(e=>e.active!==false).map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist></div>`,
   `<button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="msnsave">حفظ المأمورية</button>`);msnExpFill()}
