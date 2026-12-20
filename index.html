@@ -727,7 +727,7 @@ function startApp(){
   DB.doc('rules/shifts').onSnapshot(s=>{S.rules=s.exists?s.data():null;if(!SHDIRTY)SHD=null;soft()},()=>{});
   if(OWNER)DB.doc('sal/main').onSnapshot(s=>{if(SALDIRTY)return;S.sal=s.exists?{hist:{},...s.data()}:{hist:{}};soft()},()=>{});
   if(OWNER||SESSION.role==='hr')DB.doc('pay/fixed').onSnapshot(s=>{if(s.exists){S.pf={...PF0(),...s.data()};soft()}},()=>{});
-  watchMonth(S.month);watchMonth(S.date.slice(0,7));msnPoll();setInterval(msnPoll,20000);setTimeout(()=>pushSubscribe(false),4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)msnPoll()});
+  watchMonth(S.month);watchMonth(S.date.slice(0,7));msnPoll();setInterval(msnPoll,20000);setTimeout(()=>{try{if(localStorage.getItem('basmaPushOff')!=='1')pushSubscribe(false)}catch(e){}},4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)msnPoll()});
   if(OWNER)loadUsers();
   setInterval(async()=>{try{const{data,error}=await SB.rpc('me');if(error)return;if(!data)logout('اليوزر ده اتوقف أو الباسورد اتغير — ادخل تاني');else if(data.role!==SESSION.role){SESSION.role=data.role;OWNER=data.role==='admin';render()}}catch(e){}},60000);
   render();
@@ -789,7 +789,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261220151750';
+const BUILD='20261220152512';
 async function verCheck(){try{if(location.protocol==='file:')return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;
   const busy=$('#dlg')?.open||$('#sync')?.classList.contains('saving');if(!busy){try{sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(!$('#updBar')){const d=document.createElement('div');d.id='updBar';d.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#203864;color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer';d.textContent='في نسخة جديدة من البرنامج — دوس هنا للتحديث';d.onclick=()=>location.reload();document.body.appendChild(d)}}catch(e){}}
@@ -798,7 +798,7 @@ let INSTALLEV=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault()
 const ISAPP=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 setInterval(verCheck,2*60*1000);setTimeout(verCheck,8000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)verCheck()});
-const RO_OK=['day','today','goday','dayxlsx','print','pullnow','pullrange','close','logout','emp-day','qperm','pexc','savepermro','msnnew','msnadd','msnrm','msnsave','msnclose','msnclosesave','msnday','msnall','ntfon','appinst'];
+const RO_OK=['day','today','goday','dayxlsx','print','pullnow','pullrange','close','logout','emp-day','qperm','pexc','savepermro','msnnew','msnadd','msnrm','msnsave','msnclose','msnclosesave','msnday','msnall','ntfon','ntfoff','appinst'];
 const RO_VIEWS=['today','bio','msn'];
 const canPull=()=>OWNER||SESSION?.role==='hr';
 function vLogin(setup){return `<form class="login" id="loginf"><img src="${$('.logo').src}" alt="Basma Stars"><h1>${setup?'أول تشغيل — حساب الأدمن':'تسجيل الدخول'}</h1><p class="mute small" style="text-align:center;margin:0">${setup?'اعمل اليوزر والباسورد بتوعك كأدمن. بعد كده تضيف باقي اليوزرز من الإعدادات.':'برنامج الحضور والانصراف — اليوزر والباسورد بياخدهم من الأدمن'}</p>
@@ -868,9 +868,21 @@ function rebuildMsn(){const I={},seen=new Set(),td=todayStr();for(const L of Obj
 const MTYPES=[['مصنعنا (مصنع عمر)',30],['مصنع خارجي',60],['مخزن خارجي',45],['بنك',60],['عميل / توصيل طلبية',90],['مورّد / شراء خامات',90],['تحميل / تنزيل بضاعة',60],['مصلحة حكومية',120],['سفر',720],['أخرى',60]];
 const MDESTS=['مصنع عمر','مخزن الموكيت','مخزن الكويت','مصنع حمادة','مصنع رامي','مصنع هوليداي','مصنع نادر توفيق','مصنع ريفي','البنك الأهلي','بنك مصر'];
 const normD=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
-function msnExp(type,dest){const nd=normD(dest),durs=L=>L.filter(m=>m.back_at&&m.end_kind!=='home').map(m=>Math.round((new Date(m.back_at)-new Date(m.go_at))/60000)).filter(x=>x>0&&x<10080).sort((a,b)=>a-b);
-  const med=a=>a.length?a[Math.floor((a.length-1)/2)]:null,all=allMsn();let a=nd?durs(all.filter(m=>normD(m.dest)===nd)):[];if(a.length>=3)return{min:med(a),from:'آخر '+a.length+' مرة لنفس الوجهة'};
-  a=durs(all.filter(m=>m.mtype===type));if(a.length>=5)return{min:med(a),from:'آخر '+a.length+' مأمورية من النوع ده'};const d=(MTYPES.find(t=>t[0]===type)||[0,60])[1];return{min:d,from:'تقدير مبدئي — هيتظبط لوحده من المأموريات اللي هتتسجل'}}
+const MSTOP=new Set(['من','الى','الي','على','علي','في','عند','مع','عشان','علشان','العربيه','عربيه','مأموريه','ماموريه','تجربه','تجربة','الاشعارات','و','او','لـ','بتاع','بتاعه']);
+const mtoks=s=>normD(s).replace(/[()\[\]،,.\-–—/:]/g,' ').split(' ').map(w=>w.replace(/^ال/,'')).filter(w=>w.length>=3&&!MSTOP.has(w)&&!MSTOP.has('ال'+w));
+// مدد معروفة من تاريخ الشغل (بتتلغي أوتوماتيك لما يبقى عندنا مأموريات مسجلة كفاية)
+const MSEED=[['زيت',20],['غسيل',30],['كاوتش',30],['بنزين',15],['سولار',15],['بنك',60],['ايداع',60],['تحميل',60],['تنزيل',60],['توصيل',90],['طلبيه',90],['شراء',90],['خامات',90],['مصلحه',120],['تامينات',120],['ضرائب',120],['مصنع',60],['مخزن',45]];
+function msnExp(type,dest,reason){const nd=normD(dest),durs=L=>L.filter(m=>m.back_at&&m.end_kind!=='home').map(m=>Math.round((new Date(m.back_at)-new Date(m.go_at))/60000)).filter(x=>x>0&&x<10080).sort((a,b)=>a-b);
+  const med=a=>a.length?a[Math.floor((a.length-1)/2)]:null,all=allMsn().filter(m=>!m.deleted),trav=type==='سفر';const T=new Set(mtoks(reason||''));
+  // 1) نفس الوجهة + نفس الشغل
+  let a=nd&&T.size?durs(all.filter(m=>normD(m.dest)===nd&&mtoks(m.reason).some(w=>T.has(w)))):[];if(a.length>=3)return{min:med(a),from:'متوسط آخر '+a.length+' مرة لنفس المشوار'};
+  // 2) نفس الشغل (كلمات التفاصيل)
+  a=T.size?durs(all.filter(m=>mtoks(m.reason).some(w=>T.has(w)))):[];if(a.length>=3)return{min:med(a),from:'متوسط آخر '+a.length+' مرة لنفس الشغل'};
+  // 3) نفس الوجهة
+  a=nd?durs(all.filter(m=>normD(m.dest)===nd)):[];if(a.length>=3)return{min:med(a),from:'متوسط آخر '+a.length+' مرة لنفس الوجهة'};
+  if(trav){a=durs(all.filter(m=>m.mtype==='سفر'));return a.length>=3?{min:med(a),from:'متوسط آخر '+a.length+' سفرية'}:{min:720,from:'تقدير مبدئي للسفر'}}
+  const W=[...T,...mtoks(dest)];const sd=MSEED.find(([k])=>W.some(w=>w.includes(k)));if(sd)return{min:sd[1],from:'المعتاد للشغل ده — هيتظبط لوحده مع كل مأمورية'};
+  return{min:60,from:'تقدير مبدئي — هيتظبط لوحده مع كل مأمورية'}}
 const msnLate=m=>!m.back_at&&m.exp_min&&(Date.now()-new Date(m.go_at))/60000>m.exp_min?Math.round((Date.now()-new Date(m.go_at))/60000-m.exp_min):0;
 const hmin=n=>n>=1440&&n%1440===0?(n/1440)+' يوم':(n>=60?Math.floor(n/60)+'س'+(n%60?' '+(n%60)+'د':''):n+'د');
 const allMsn=()=>Object.values(S.msnM||{}).flat().filter(m=>!m.deleted);
@@ -881,7 +893,8 @@ async function pushSubscribe(ask){try{if(!('serviceWorker'in navigator)||!('Push
   const reg=await navigator.serviceWorker.ready;let pub=(await SB.rpc('push_pubkey')).data;if(!pub){const r=await fetch(SB_URL+'/functions/v1/push',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"op":"init"}'}).then(r=>r.json()).catch(()=>({}));pub=r.pub}if(!pub)return false;
   let sub=await reg.pushManager.getSubscription();if(sub&&localStorage.getItem('basmaPushKey')!==pub){await sub.unsubscribe().catch(()=>{});sub=null}
   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:ub64(pub)});const j=sub.toJSON();const{error}=await SB.rpc('push_subscribe',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_ua:navigator.userAgent});if(error)return false;
-  localStorage.setItem('basmaPush','1');localStorage.setItem('basmaPushKey',pub);return true}catch(e){return false}}
+  localStorage.setItem('basmaPush','1');localStorage.setItem('basmaPushKey',pub);localStorage.removeItem('basmaPushOff');return true}catch(e){return false}}
+async function pushOff(){try{localStorage.setItem('basmaPushOff','1');localStorage.removeItem('basmaPush');const reg=await navigator.serviceWorker?.getRegistration?.();const sub=reg&&await reg.pushManager.getSubscription();if(sub){await SB.rpc('push_unsubscribe',{p_endpoint:sub.endpoint});await sub.unsubscribe().catch(()=>{})}return true}catch(e){return false}}
 async function loadMsn(m){if(MODE!=='db'||!SB)return;try{const{data,error}=await SB.from('missions').select('*').gte('day',m+'-01').lt('day',nextMon(m)+'-01').order('go_at');if(error)return;S.msnM=S.msnM||{};const old=JSON.stringify(S.msnM[m]||null);S.msnM[m]=data||[];if(old!==JSON.stringify(S.msnM[m])){rebuildMsn();return true}}catch(e){}return false}
 async function msnPoll(){const ms=[...new Set([todayStr().slice(0,7),S.month,(S.date||todayStr()).slice(0,7),(S.msnDay||todayStr()).slice(0,7)])];let ch=false;for(const m of ms)if(await loadMsn(m))ch=true;msnNotify();if(ch)soft();msnBadge()}
 function msnBadge(){const a=$('#navmsn');if(!a)return;const n=allMsn().filter(m=>!m.back_at).length;a.textContent='🚗 المأموريات'+(n?' ('+n+')':'')}
@@ -903,7 +916,7 @@ function vMsn(){const td=todayStr(),d=S.msnDay||td,L=allMsn(),open=L.filter(m=>!
   const canN='Notification'in window;
   return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">🚗 المأموريات</h2><button class="btn pri" data-x="msnnew" style="font-size:17px">+ مأمورية جديدة</button></div>
   <p class="mute small">أي حد خارج من الشركة في شغل: سجّل المأمورية وهو خارج، واقفلها بـ «تم العودة» أول ما يرجع. وقت المأمورية بيتحسب شغل — مفيش عليه تأخير ولا انصراف بدري.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap">${canN?(Notification.permission==='granted'&&pushOn()?`<span class="tag ok">🔔 الإشعارات شغالة على الجهاز ده</span>`:`<button class="btn sm" data-x="ntfon">🔔 شغّل الإشعارات على الجهاز ده</button>`):''}${!ISAPP()?`<button class="btn sm" data-x="appinst">📲 نزّل البرنامج كتطبيق</button>`:''}</div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">${canN?(Notification.permission==='granted'&&pushOn()?`<span class="tag ok">🔔 الإشعارات شغالة على الجهاز ده</span><button class="btn sm" data-x="ntfoff">🔕 وقّف الإشعارات</button>`:`<button class="btn sm" data-x="ntfon">🔔 شغّل الإشعارات على الجهاز ده</button>`):''}${!ISAPP()?`<button class="btn sm" data-x="appinst">📲 نزّل البرنامج كتطبيق</button>`:''}</div></div>
   <div class="card"><h2>المفتوحة دلوقتي ${og.length?`<span class="tag warn">${open.length}</span>`:''}</h2>${og.length?og.map(G=>msnCard(G,true)).join(''):'<p class="mute">مفيش حد برا في مأمورية دلوقتي.</p>'}</div>
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">اللي رجعت</h2><input class="in" type="date" id="msnday" value="${d}" max="${td}" style="max-width:180px"></div>${dg.length?dg.map(G=>msnCard(G,false)).join(''):'<p class="mute">مفيش مأموريات اتقفلت يوم '+esc(fmtD(d))+'.</p>'}</div>`}
 function msnNewDlg(){S.nmE=S.nmE||[];const opts=S.emps.filter(e=>e.active!==false).map(e=>`<option value="${esc(e.name)}${e.code?' · '+esc(e.code):''}">`).join('');
@@ -913,11 +926,11 @@ function msnNewDlg(){S.nmE=S.nmE||[];const opts=S.emps.filter(e=>e.active!==fals
   <label style="grid-column:1/-1">التفاصيل (رايح يعمل إيه) *<input class="in" id="nm_reason" maxlength="300" placeholder="مثلاً: تجهيز طلبية 200 قطعة وتسليمها للمخزن" value="${esc(S.nmR||'')}"></label>
   <label style="grid-column:1/-1;display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" id="nm_trav" style="width:20px;height:20px" ${S.nmTy==='سفر'?'checked':''}> 🧳 سفر (ممكن تاخد أكتر من يوم)</label>
   <label>خرج الساعة<input class="in" type="time" id="nm_go" value="${esc(S.nmT||nowHM())}"></label>
-  <label>المتوقع ياخد<select class="in" id="nm_exp">${[15,30,45,60,90,120,180,240,360,480,720,1440,2880,4320].map(n=>`<option value="${n}">${hmin(n)}</option>`).join('')}</select><small class="mute" id="nm_exph"></small></label>
+  <div style="align-self:end"><div class="mute small">المدة المتوقعة (بتتحسب لوحدها)</div><b id="nm_exph" style="font-size:16px">—</b><div class="mute small" id="nm_expf"></div></div>
   <label>المسؤول المباشر *<input class="in" id="nm_sup" list="nm_names" placeholder="🔍 اختار الاسم" value="${esc(S.nmS||'')}"></label>
   <label>مدير القسم *<input class="in" id="nm_mgr" list="nm_names" placeholder="🔍 اختار الاسم" value="${esc(S.nmM||'')}"></label><label>البديل (اختياري)<input class="in" id="nm_dep" list="nm_names" value="${esc(S.nmDp||'')}"></label><datalist id="nm_names">${S.emps.filter(e=>e.active!==false).map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist></div>`,
   `<button class="btn" data-x="close">إلغاء</button><button class="btn pri" data-x="msnsave">حفظ — خرج دلوقتي</button>`);msnExpFill()}
-function msnExpFill(){const ty=$('#nm_trav')?.checked?'سفر':'',de=$('#nm_dest')?.value;if(!$('#nm_exp'))return;const x=msnExp(ty,de);const sel=$('#nm_exp');let best=sel.options[0].value;for(const o of sel.options)if(Math.abs(+o.value-x.min)<Math.abs(+best-x.min))best=o.value;if(!S.nmExpTouched)sel.value=best;const h=$('#nm_exph');if(h)h.textContent=ty||de?'المعتاد '+hmin(x.min)+' ('+x.from+')':''}
+function msnExpFill(){const h=$('#nm_exph');if(!h)return;const ty=$('#nm_trav')?.checked?'سفر':'',de=$('#nm_dest')?.value,re=$('#nm_reason')?.value;if(!de&&!re){h.textContent='—';$('#nm_expf').textContent='اكتب الوجهة والتفاصيل';return}const x=msnExp(ty,de,re);h.textContent=hmin(x.min);$('#nm_expf').textContent=x.from}
 function msnKeep(){S.nmR=$('#nm_reason')?.value||'';S.nmT=$('#nm_go')?.value||'';S.nmTy=$('#nm_trav')?.checked?'سفر':'';S.nmD=$('#nm_dest')?.value||'';S.nmS=$('#nm_sup')?.value||'';S.nmM=$('#nm_mgr')?.value||'';S.nmDp=$('#nm_dep')?.value||''}
 const empNm=v=>{v=String(v||'').trim();if(!v)return'';const e=S.emps.find(z=>z.active!==false&&z.name===v)||S.emps.find(z=>z.name===v);return e?e.name:null};
 function msnPickEmp(){const v=($('#nm_emp')?.value||'').trim();if(!v)return;const code=v.includes(' · ')?v.split(' · ').pop():'';const e=S.emps.find(z=>z.active!==false&&((code&&z.code===code)||z.name===v||z.code===v||z.id===v))||S.emps.filter(z=>z.active!==false&&z.name.includes(v)).slice(0,2).reduce((a,z,i,A)=>A.length===1?z:a,null);if(!e){toast('مش لاقي الموظف ده — اختار من القايمة');return}S.nmE=S.nmE||[];if(!S.nmE.includes(e.id))S.nmE.push(e.id);msnKeep();msnNewDlg();setTimeout(()=>$('#nm_emp')?.focus(),50)}
@@ -1679,7 +1692,7 @@ async function act(b){
   else if(x==='msnadd')msnPickEmp();
   else if(x==='msnrm'){S.nmE=(S.nmE||[]).filter(z=>z!==b.dataset.e);msnKeep();msnNewDlg()}
   else if(x==='msnsave'){if(($('#nm_emp')?.value||'').trim()&&!(S.nmE||[]).length)msnPickEmp();const E=S.nmE||[],r=($('#nm_reason')?.value||'').trim(),t=$('#nm_go')?.value,trv=!!$('#nm_trav')?.checked,de=($('#nm_dest')?.value||'').trim(),su=empNm($('#nm_sup')?.value),mg=empNm($('#nm_mgr')?.value),dp=empNm($('#nm_dep')?.value);if(!E.length){toast('اختار الموظف ودوس «ضيف»');return}if(!de){toast('اكتب الوجهة — رايح فين');$('#nm_dest')?.focus();return}if(!r){toast('اكتب التفاصيل — رايح يعمل إيه');$('#nm_reason')?.focus();return}if(!su){toast(su===null?'المسؤول المباشر — اختار الاسم من القايمة':'اختار المسؤول المباشر');$('#nm_sup')?.focus();return}if(!mg){toast(mg===null?'مدير القسم — اختار الاسم من القايمة':'اختار مدير القسم');$('#nm_mgr')?.focus();return}if(dp===null){toast('البديل — اختار الاسم من القايمة أو سيبه فاضي');$('#nm_dep')?.focus();return}if(!t){toast('اكتب خرج الساعة كام');return}
-    b.disabled=true;const{error}=await SB.rpc('mission_add',{p_emps:E,p_go:cairoISO(todayStr(),t),p_travel:trv,p_dest:de,p_exp:+$('#nm_exp').value||null,p_reason:r,p_sup:su,p_mgr:mg,p_deputy:dp||''});b.disabled=false;if(error){toast(MSNERR(error.message));return}
+    b.disabled=true;const{error}=await SB.rpc('mission_add',{p_emps:E,p_go:cairoISO(todayStr(),t),p_travel:trv,p_dest:de,p_exp:msnExp(trv?'سفر':'',de,r).min,p_reason:r,p_sup:su,p_mgr:mg,p_deputy:dp||''});b.disabled=false;if(error){toast(MSNERR(error.message));return}
     S.nmE=[];S.nmR='';S.nmT='';S.nmTy='';S.nmD='';$('#dlg').close();toast('اتسجلت المأمورية ✓');await msnPoll();render()}
   else if(x==='msnclose'){const ids=b.dataset.g?allMsn().filter(m=>m.group_id===b.dataset.g&&!m.back_at).map(m=>m.id):[b.dataset.i];msnCloseDlg(ids)}
   else if(x==='msnclosesave'){const ids=b.dataset.ids.split(','),t=$('#mc_t').value,k=$('#mc_k').value,cd=$('#mc_d').value||todayStr();if(!t){toast('اكتب رجع الساعة كام');return}b.disabled=true;let err=null;for(const id of ids){const m=allMsn().find(z=>z.id===id);if(!m)continue;const{error}=await SB.rpc('mission_close',{p_id:id,p_back:cairoISO(cd,t),p_kind:k});if(error){err=error;break}}b.disabled=false;if(err){toast(MSNERR(err.message));return}$('#dlg').close();toast(k==='home'?'اتسجل إنه روّح ✓':'اتسجلت العودة ✓');await msnPoll();render()}
@@ -1687,6 +1700,7 @@ async function act(b){
   else if(x==='msneditsave'){if(!OWNER)return;const d=$('#me_d').value,g=$('#me_go').value,bk=$('#me_bk').value;if(!d||!g){toast('اليوم ووقت الخروج');return}const{error}=await SB.rpc('mission_edit',{p_id:b.dataset.i,p_go:cairoISO(d,g),p_back:bk?cairoISO($('#me_bd').value||d,bk):null,p_kind:$('#me_k').value,p_travel:$('#me_t').checked,p_dest:$('#me_de').value,p_exp:+$('#me_ex').value||null,p_reason:$('#me_r').value,p_sup:$('#me_a').value,p_mgr:$('#me_ab').value,p_deputy:$('#me_dp').value});if(error){toast(MSNERR(error.message));return}$('#dlg').close();toast('اتعدّلت ✓');await msnPoll();render()}
   else if(x==='msndel'){if(!OWNER)return;if(!confirm('تحذف المأمورية دي؟ هتختفي من الحضور كمان.'))return;const{error}=await SB.rpc('mission_del',{p_id:b.dataset.i});if(error){toast(MSNERR(error.message));return}$('#dlg').close();toast('اتحذفت');await msnPoll();render()}
   else if(x==='appinst'){if(INSTALLEV){INSTALLEV.prompt();INSTALLEV.userChoice.finally(()=>{INSTALLEV=null;soft()});return}const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);openDlg('نزّل البرنامج كتطبيق',ios?`<ol style="line-height:2"><li>افتح الرابط ده من <b>Safari</b>.</li><li>دوس زرار المشاركة <b>⬆︎</b> تحت.</li><li>اختار <b>«إضافة إلى الشاشة الرئيسية»</b> ← «إضافة».</li><li>افتح البرنامج من الأيقونة الجديدة، وادخل، وشغّل الإشعارات.</li></ol>`:`<ol style="line-height:2"><li>من كروم دوس النقط التلاتة <b>⋮</b> فوق.</li><li>اختار <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.</li><li>افتح البرنامج من الأيقونة الجديدة، وشغّل الإشعارات.</li></ol>`,`<button class="btn" data-x="close">تمام</button>`)}
+  else if(x==='ntfoff'){if(!confirm('توقف الإشعارات على الجهاز ده؟ تقدر ترجّعها تاني في أي وقت.'))return;await pushOff();toast('الإشعارات اتقفلت على الجهاز ده — دوس «شغّل الإشعارات» لو عايزها تاني');render()}
   else if(x==='ntfon'){const ok=await pushSubscribe(true);toast(ok?'الإشعارات اشتغلت على الجهاز ده ✓ — هتوصلك حتى لو البرنامج مقفول':(Notification.permission==='denied'?'الإشعارات مقفولة من إعدادات المتصفح — افتحها من علامة القفل جنب الرابط':'مقدرناش نشغّل الإشعارات — لو آيفون لازم تنزّل البرنامج على الشاشة الرئيسية الأول'));render()}
   else if(x==='slipprint'){const sl=b.closest('.slip');document.querySelectorAll('.slip.pone').forEach(z=>z.classList.remove('pone'));sl.classList.add('pone');document.body.classList.add('pv-one');setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('pv-one');sl.classList.remove('pone')},500)},50)}
   else if(x==='saledit'){S.salEdit=!S.salEdit;render()}
@@ -1741,8 +1755,8 @@ V.addEventListener('change',ev=>{
 });
 V.addEventListener('toggle',ev=>{const d=ev.target;if(!d.matches||!d.matches('details.sgrp,details.semp'))return;S.slipOpen=S.slipOpen||{};if(d.classList.contains('sgrp'))S.slipOpen['g:'+d.dataset.g]=d.open;else{S.slipOpen['e:'+d.dataset.e]=d.open;if(d.open&&!d.querySelector('.slip')){const m=S.month,e=S.emps.find(z=>z.id===d.dataset.e),{rows}=monthData(m,[e]);d.querySelector('div').innerHTML=hrSlipHTML(m,payCalc(m,rows[0]))}}},true);
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target?.id==='nm_emp'){ev.preventDefault();msnPickEmp()}});
-document.addEventListener('change',ev=>{const id=ev.target?.id;if(id==='nm_trav'||id==='nm_dest')msnExpFill();if(id==='nm_exp')S.nmExpTouched=true});
-document.addEventListener('input',ev=>{if(ev.target?.id==='nm_dest')msnExpFill()});
+document.addEventListener('change',ev=>{const id=ev.target?.id;if(id==='nm_trav'||id==='nm_dest'||id==='nm_reason')msnExpFill()});
+document.addEventListener('input',ev=>{if(ev.target?.id==='nm_dest'||ev.target?.id==='nm_reason')msnExpFill()});
 V.addEventListener('input',ev=>{if(ev.target.id==='slipq'){S.slipQ=ev.target.value;clearTimeout(S.sqt);S.sqt=setTimeout(()=>{const p=ev.target.selectionStart;render();const n=$('#slipq');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(e){}}},350);return}if(ev.target.id==='q'){S.q=ev.target.value.trim();clearTimeout(S.qt);S.qt=setTimeout(()=>{const p=ev.target.selectionStart;render();const q=$('#q');if(q){q.focus();q.setSelectionRange(p,p)}},250)}});
 
 boot();
