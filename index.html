@@ -474,7 +474,7 @@ dialog:has(.frz){--fw:min(1100px,96vw);max-width:var(--fw)}.db:has(.frz){padding
 .frzw{width:max-content;min-width:100%}.frzh{position:sticky;inset-inline-start:0;width:calc(var(--fw,94vw) - 16px);padding:14px 16px 6px}.frzh p{margin:0 0 8px}
 .frz{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%}.frz th{position:sticky;top:0;z-index:2;background:#203864;color:#fff;border:0;padding:10px 8px}.frz td{padding:8px}
 .frz th:nth-child(1),.frz td:nth-child(1){position:sticky;inset-inline-start:0;width:92px;min-width:92px;max-width:92px;box-sizing:border-box}.frz th:nth-child(2),.frz td:nth-child(2){position:sticky;inset-inline-start:92px;width:100px;min-width:100px;max-width:100px;box-sizing:border-box;border-inline-end:2px solid var(--line)}
-.frz td:nth-child(-n+2){background:var(--bg);z-index:1;font-weight:600;font-size:14px}.frz td:nth-child(1){white-space:nowrap}.frz th:nth-child(-n+2){z-index:3}.frz td:last-child{min-width:170px;max-width:292px}
+.frz td:nth-child(-n+2){background:var(--bg);z-index:1;font-weight:600;font-size:14px}.frz td:nth-child(1){white-space:nowrap}.frz th:nth-child(-n+2){z-index:3}.frz th:nth-child(3){white-space:normal;min-width:70px}.frz td:last-child{min-width:170px;max-width:292px}
 .dh{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1.5px solid var(--line)}
 .db{padding:18px 20px;max-height:70vh;overflow:auto}
 .df{padding:14px 20px;border-top:1.5px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
@@ -813,7 +813,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261223204855';
+const BUILD='20261223205637';
 async function verCheck(){try{if(location.protocol==='file:')return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;const nw=await fetch('./?u='+j.build,{cache:'no-store'}),nt=await nw.clone().text();if(!nw.ok||!nt.includes(j.build))return;try{await(await caches.open('shell')).put('./',nw)}catch(e){}
   const busy=$('#dlg')?.open||(REP&&(Object.values(MVD).some(d=>d.up)||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')))||$('#sync')?.classList.contains('saving');if(!busy){try{if(REP)sessionStorage.setItem('basmaMVD',JSON.stringify({d:MVD,t:S.rtab}));sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(window.EMP){clearTimeout(S.updT);S.updT=setTimeout(verCheck,20000);return}
@@ -1598,6 +1598,13 @@ async function impSave(){
 }
 
 /* ===== الشهر ===== */
+// الغياب المخصوم جاي منين، يوم بيوم (نفس حساب مؤثرات المرتبات)
+const ORDN=['','أول','تاني','تالت','رابع','خامس'];
+function abWhy(c,k){const C=S.cfg,L=[];if(!c.pend){if(c.s==='غ'){const un=!(c.r?.exc&&c.r.exc!=='none');L.push([un?+C.absUn||2:+C.absEx||1,'غياب '+(un?'بدون إذن':'بإذن')])}else if(c.s==='ن')L.push([.5,'نص يوم']);else if(c.s==='رب')L.push([.25,'ربع يوم']);else if(c.s==='ج'&&C.leaveDed)L.push([1,'أجازة']);else if(c.s==='م'&&C.sickDed)L.push([1,'مرضي'])}
+  if(k){const T=C.missTiers||[0,0.25,0.5,0.75,1];L.push([T[Math.min(k,T.length)-1],'مفيش بصمة انصراف ('+(ORDN[k]?ORDN[k]+' مرة':'المرة رقم '+k)+')'])}
+  return L.length?{v:r2(L.reduce((n,z)=>n+z[0],0)),t:L.map(z=>z[1]).join(' + ')}:null}
+const abDays=o=>o.cells.filter(c=>c.ab);
+const abTxt=o=>abDays(o).map(c=>+c.d.slice(8)+'/'+ +c.d.slice(5,7)+' '+c.ab.t+': '+(c.ab.v||'من غير خصم'));
 function monthData(m,list=filt(S.emps.filter(e=>inMonth(e,m)))){
   const n=daysIn(m),td=todayStr(),mode=modeOf(m),AL=ALW(m);
   const rows=list.map(e=>{
@@ -1616,7 +1623,7 @@ function monthData(m,list=filt(S.emps.filter(e=>inMonth(e,m)))){
           if(lm>0)td_+=tierUse(LT,lm,o.tcL);if(em>0)td_+=tierUse(ET,em,o.tcE)}}
       else o.poolNT+=use+cs;
       if(td_){o.tierD+=td_;o.tierN++}
-      o.cells.push({d,s,late:c.late,ot:c.ot||0,r,tier:td_,use,take,over,rem:o.rem,cs,pend});if(pend)o.pend=1}
+      o.cells.push({d,s,late:c.late,ot:c.ot||0,r,tier:td_,use,take,over,rem:o.rem,cs,pend,ab:abWhy({s,pend,r},c.miss&&d<td?o.miss:0)});if(pend)o.pend=1}
     o.ex=mode==='balance'?o.balOver:Math.max(0,o.pool-AL);o.al=alertOf(o.pool,AL);
     return o});
   const per=[];for(let i=1;i<=n;i++){const d=m+'-'+pad(i);let p=0,w=0;for(const o of rows){const s=o.cells[i-1].s;if(s&&s!=='ر'){w++;if(['ح','حب','مأ','ن','رب'].includes(s))p++}}per.push({d,p,w})}
@@ -1648,8 +1655,8 @@ function vMonth(){
 function empDlg(id){
   const e=S.emps.find(x=>x.id===id);if(!e)return;const m=S.month,{rows}=monthData(m,[e]);const o=rows[0];if(!o)return;
   openDlg(esc(e.name)+' — '+esc(monName(m)),`<div class="frzw"><div class="frzh"><p class="mute">${esc(e.title||'')} · ${esc(e.dept||'')} · ${esc(shiftOf(e).name)} (${esc(shiftOf(e).start)} – ${esc(shiftOf(e).end)})</p>
-  <p><span class="tag ${o.al[1]}">${o.al[0]}</span> تأخير ${o.late} د · انصراف بدري ${o.early} د · إذن ${o.perm||0} د · المستخدم ${hm(o.pool)} من ${hrs(o.allow)}${o.mode==='balance'?` · <b>الرصيد الفاضل ${o.rem?hm(o.rem):'0 — خلص'}</b>${o.balOver?` · بعد الرصيد ${o.balOver} د`:''}`:''}${o.tierD?` · <b>خصم الشرايح ${r2(o.tierD)} يوم (${o.tierN} مرة)</b>`:''}${o.compShort?` · <b>ناقص تعويض الإذن ${o.compShort} د (بيتخصم)</b>`:''}${o.ot?` · <b>إضافي ${hm(o.ot)} (× ${+S.cfg.otRate||1.5})</b>`:''}</p></div>
-  <table class="frz"><thead><tr><th>اليوم</th><th>الحالة</th><th>حضور</th><th>انصراف</th><th>تأخير</th><th>بدري</th><th>إذن</th>${o.mode==='balance'?'<th>من الرصيد</th><th>الرصيد الفاضل</th><th>بعد الرصيد</th>':''}<th>شرايح (يوم)</th><th>ناقص تعويض</th><th>إضافي</th><th>ملاحظة</th></tr></thead><tbody>${o.cells.map(c=>`<tr><td>${esc(DAYN[dow(c.d)])} ${+c.d.slice(8)}</td><td>${c.s?`<i class="dot" style="--c:${SC[c.s]?.c}">${esc(c.s)}</i> ${esc(SC[c.s]?.t||'')}`:'<span class="mute">—</span>'}</td><td class="num">${esc(c.r?.in||c.r?.lateIn||'')}</td><td class="num">${esc(c.r?.out||'')}</td><td class="num">${c.late?c.late+' د':''}</td><td class="num">${calc(e,c.r,c.d).early||''}</td><td class="num">${+c.r?.perm?(+c.r.perm)+(c.r.comp?' (بتعويض)':''):''}</td>${o.mode==='balance'?`<td class="num">${c.take||''}</td><td class="num">${c.use?c.rem:''}</td><td class="num">${c.over?`<b style="color:var(--r)">${c.over}</b>`:''}</td>`:''}<td class="num">${c.tier||''}</td><td class="num">${c.cs?`<b style="color:var(--r)">${c.cs}</b>`:''}</td><td class="num">${c.ot?hm(c.ot):''}</td><td>${esc(c.r?.note||'')}${warnsOf(e,c.r,c.d,calc(e,c.r,c.d)).map(w=>`<div class="small" style="color:var(--r)">⚠ ${esc(w)}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div>`,`<button class="btn" data-x="empxlsx" data-e="${esc(id)}">⬇ Excel الكشف</button><button class="btn" data-x="close">إغلاق</button>`);
+  <p><span class="tag ${o.al[1]}">${o.al[0]}</span> تأخير ${o.late} د · انصراف بدري ${o.early} د · إذن ${o.perm||0} د · المستخدم ${hm(o.pool)} من ${hrs(o.allow)}${o.mode==='balance'?` · <b>الرصيد الفاضل ${o.rem?hm(o.rem):'0 — خلص'}</b>${o.balOver?` · بعد الرصيد ${o.balOver} د`:''}`:''}${o.tierD?` · <b>خصم الشرايح ${r2(o.tierD)} يوم (${o.tierN} مرة)</b>`:''}${o.compShort?` · <b>ناقص تعويض الإذن ${o.compShort} د (بيتخصم)</b>`:''}${o.ot?` · <b>إضافي ${hm(o.ot)} (× ${+S.cfg.otRate||1.5})</b>`:''}</p>${(A=>{if(!A.length)return'';const x=canPay()?payCalc(m,o):null,s=r2(A.reduce((n,c)=>n+c.ab.v,0)),t=x?x.gTot:s;return `<p><b style="color:var(--r)">الغياب المخصوم ${t} يوم</b> = ${A.filter(c=>c.ab.v).map(c=>'<bdi dir="ltr" style="white-space:nowrap">'+ +c.d.slice(8)+'/'+ +c.d.slice(5,7)+' ('+c.ab.v+')</bdi>').join(' + ')||'0'}${x?.post?' + '+x.post+' بعد آخر يوم شغل':''}${x&&r2(s+x.post)!==t?' · <span style="color:var(--r)">معدّل بالإيد في المؤثرات</span>':''}</p>`})(abDays(o))}</div>
+  <table class="frz"><thead><tr><th>اليوم</th><th>الحالة</th><th>خصم غياب (يوم)</th><th>حضور</th><th>انصراف</th><th>تأخير</th><th>بدري</th><th>إذن</th>${o.mode==='balance'?'<th>من الرصيد</th><th>الرصيد الفاضل</th><th>بعد الرصيد</th>':''}<th>شرايح (يوم)</th><th>ناقص تعويض</th><th>إضافي</th><th>ملاحظة</th></tr></thead><tbody>${o.cells.map(c=>`<tr><td>${esc(DAYN[dow(c.d)])} ${+c.d.slice(8)}</td><td>${c.s?`<i class="dot" style="--c:${SC[c.s]?.c}">${esc(c.s)}</i> ${esc(SC[c.s]?.t||'')}`:'<span class="mute">—</span>'}</td><td>${c.ab?`<b style="color:var(${c.ab.v?'--r':'--mute'})">${c.ab.v}</b><div class="small" style="min-width:110px">${esc(c.ab.t)}</div>`:''}</td><td class="num">${esc(c.r?.in||c.r?.lateIn||'')}</td><td class="num">${esc(c.r?.out||'')}</td><td class="num">${c.late?c.late+' د':''}</td><td class="num">${calc(e,c.r,c.d).early||''}</td><td class="num">${+c.r?.perm?(+c.r.perm)+(c.r.comp?' (بتعويض)':''):''}</td>${o.mode==='balance'?`<td class="num">${c.take||''}</td><td class="num">${c.use?c.rem:''}</td><td class="num">${c.over?`<b style="color:var(--r)">${c.over}</b>`:''}</td>`:''}<td class="num">${c.tier||''}</td><td class="num">${c.cs?`<b style="color:var(--r)">${c.cs}</b>`:''}</td><td class="num">${c.ot?hm(c.ot):''}</td><td>${esc(c.r?.note||'')}${warnsOf(e,c.r,c.d,calc(e,c.r,c.d)).map(w=>`<div class="small" style="color:var(--r)">⚠ ${esc(w)}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div>`,`<button class="btn" data-x="empxlsx" data-e="${esc(id)}">⬇ Excel الكشف</button><button class="btn" data-x="close">إغلاق</button>`);
 }
 
 function reasonsCard(rows){
@@ -1733,7 +1740,7 @@ function hrSlipHTML(m,x){const f=effOf(m,x),v=f.v,c=f.chg,a=f.auto,q=(n,u)=>n?r2
   const n=Math.max(D.length,A.length),cl=r=>r?`<td class="l">${esc(r[0])}${r[2]?`<br><small>${esc(r[2])}</small>`:''}</td><td class="v">${r[1]}</td>`:'<td></td><td></td>';let rows='';for(let k=0;k<n;k++)rows+=`<tr>${cl(D[k])}${cl(A[k])}</tr>`;
   return `<div class="slip"><table><tr><td class="l">كود الموظف</td><td>${esc(x.e.code||'')}</td><td class="nmc" colspan="1">${esc(x.e.name)}<br><small>${esc(x.e.title||'')}</small></td><td class="mon"><small style="color:#111">عن شهر</small><br>${+m.slice(5)}</td></tr>
   ${x.rest?`<tr><td class="l">مستحق لحد ${esc(x.till)}</td><td class="v">${x.got} يوم من 30</td><td colspan="2"><small>بيزيد يوم بيوم لوحده</small></td></tr>`:''}<tr><td class="l">أيام الحضور</td><td class="v">${r2(x.att)}</td><td class="l">الوردية</td><td>${esc(shiftOf(x.e,m+'-15')?.name||'')}</td></tr>
-  <tr><td class="sec" colspan="2">بيان الإستقطاعات</td><td class="sec" colspan="2">بيان الإستحقاقات</td></tr>${rows}
+  <tr><td class="sec" colspan="2">بيان الإستقطاعات</td><td class="sec" colspan="2">بيان الإستحقاقات</td></tr>${rows}${x.abL.length?`<tr><td class="l">الغياب جاي منين</td><td colspan="3" style="text-align:start;font-weight:600;font-size:13px;line-height:1.7;white-space:normal">${x.abL.map(esc).join('<br>')}${c.abs?'<br><span style="color:#c00">الإدارة عدّلت الرقم ده في الورقة</span>':''}</td></tr>`:''}
   <tr><td class="l" style="font-size:15px">تعليق الإدارة</td><td colspan="3" style="font-size:14px;font-weight:700;min-height:44px;height:50px;white-space:pre-wrap">${esc(f.note)}</td></tr>
   <tr><td class="l" colspan="2">إعتماد مدير الموارد البشرية</td><td colspan="2" style="font-size:20px;font-weight:900;letter-spacing:2px" dir="ltr">HR</td></tr></table>
   <div class="noprint" style="padding:6px;text-align:center;border-top:1px solid #ccc"><button class="btn sm" data-x="slipprint">🖨 اطبع الكشف ده</button> <button class="btn sm" data-x="emp" data-e="${esc(x.e.id)}">التفاصيل يوم بيوم</button></div></div>`}
@@ -1820,7 +1827,7 @@ function payCalc(m,o){
   const miss=nv(p.missOv,missAuto),otAuto=r2((o.ot||0)/60),otH=nv(p.otHOv,otAuto),sh=shiftOf(e,m+'-28'),hours=r2(((tm(sh.end)-tm(sh.start)+1440)%1440)/60)||10;
   const pf=pfOf(e,m),adv=nv(p.adv,pf.adv),advNote=(p.advNote!==undefined&&p.advNote!=='')?p.advNote:pf.advNote,phone=nv(p.phone,pf.phone),models=nv(p.models,pf.models),ins=nv(p.ins,pf.ins),allow=nv(p.allow,pf.allow);
   const pen=pf.pen,trav=pf.trav,post=postDays(e,m),gTot=r2(abs+extra+miss+post);
-  const rest=restDays(e,m,o.pend),till=rest?fmtD(o.pend?addDay(todayStr(),-1):todayStr()):'';return{e,pre:preDays(e,m),rest,till,got:30-preDays(e,m)-rest,post,p,pf,adv,advNote,phone,models,ins,allow,pen,trav,gTot,wd,abs,absAuto,unx,extra,extraAuto,att:r2(wd-abs),lateH,lateAuto,tierD,tierAuto,tierN:o.tierN||0,friQ,fri,friAuto,miss,missAuto,missN:o.miss||0,hours,otH,otAuto};
+  const rest=restDays(e,m,o.pend),till=rest?fmtD(o.pend?addDay(todayStr(),-1):todayStr()):'';return{e,abL:abTxt(o),pre:preDays(e,m),rest,till,got:30-preDays(e,m)-rest,post,p,pf,adv,advNote,phone,models,ins,allow,pen,trav,gTot,wd,abs,absAuto,unx,extra,extraAuto,att:r2(wd-abs),lateH,lateAuto,tierD,tierAuto,tierN:o.tierN||0,friQ,fri,friAuto,miss,missAuto,missN:o.miss||0,hours,otH,otAuto};
 }
 function vPay(){
   if(!S.emps.length)return emptyStaff();
@@ -1890,10 +1897,10 @@ async function payXlsx(){
 async function empXlsx(id){
   try{await loadXLSX()}catch(e){toast('مكتبة Excel مش متاحة دلوقتي');return}
   const e=S.emps.find(x=>x.id===id),m=S.month,{rows}=monthData(m,[e]),o=rows[0];if(!o)return;
-  const A=[['كشف حضور وانصراف — '+e.name+' — '+monName(m)],[e.dept||'',e.title||'',shiftOf(e).start+' – '+shiftOf(e).end],[],['التاريخ','اليوم','الحالة','الحضور','الانصراف','التأخير (د)','انصراف بدري (د)','إذن (د)','من الرصيد (د)','الرصيد الفاضل (د)','بعد الرصيد (د)','شرايح (يوم)','ناقص تعويض (د)','السبب / ملاحظة']];
-  o.cells.forEach(c=>{const r=c.r||{};A.push([c.d,DAYN[dow(c.d)],SC[c.s]?.t||'',r.in||r.lateIn||'',r.out||'',c.late||'',calc(e,c.r,c.d).early||'',+r.perm||'',c.take||'',c.use?c.rem:'',c.over||'',c.tier||'',c.cs||'',r.note||''])});
-  A.push([],['الإجمالي','',`غياب ${o.c['غ']} · أجازة ${o.c['ج']} · نص يوم ${o.c['ن']}${o.c['رب']?' · ربع يوم '+o.c['رب']:''}`,'','',o.late,o.early,o.perm,o.balUsed,o.rem,o.balOver,r2(o.tierD)||'',o.compShort||'',`المستخدم من ${hrs(o.allow)}: ${hm(o.pool)}`]);
-  const w=XLSX.utils.aoa_to_sheet(A);w['!views']=[{RTL:true}];w['!cols']=[{wch:12},{wch:10},{wch:12},{wch:8},{wch:8},{wch:10},{wch:12},{wch:8},{wch:11},{wch:12},{wch:11},{wch:10},{wch:12},{wch:34}];
+  const A=[['كشف حضور وانصراف — '+e.name+' — '+monName(m)],[e.dept||'',e.title||'',shiftOf(e).start+' – '+shiftOf(e).end],[],['التاريخ','اليوم','الحالة','خصم غياب (يوم)','سبب الخصم','الحضور','الانصراف','التأخير (د)','انصراف بدري (د)','إذن (د)','من الرصيد (د)','الرصيد الفاضل (د)','بعد الرصيد (د)','شرايح (يوم)','ناقص تعويض (د)','السبب / ملاحظة']];
+  o.cells.forEach(c=>{const r=c.r||{};A.push([c.d,DAYN[dow(c.d)],SC[c.s]?.t||'',c.ab?c.ab.v:'',c.ab?c.ab.t:'',r.in||r.lateIn||'',r.out||'',c.late||'',calc(e,c.r,c.d).early||'',+r.perm||'',c.take||'',c.use?c.rem:'',c.over||'',c.tier||'',c.cs||'',r.note||''])});
+  A.push([],['الإجمالي','',`غياب ${o.c['غ']} · أجازة ${o.c['ج']} · نص يوم ${o.c['ن']}${o.c['رب']?' · ربع يوم '+o.c['رب']:''}`,r2(abDays(o).reduce((n,c)=>n+c.ab.v,0)),'','','',o.late,o.early,o.perm,o.balUsed,o.rem,o.balOver,r2(o.tierD)||'',o.compShort||'',`المستخدم من ${hrs(o.allow)}: ${hm(o.pool)}`]);
+  const w=XLSX.utils.aoa_to_sheet(A);w['!views']=[{RTL:true}];w['!cols']=[{wch:12},{wch:10},{wch:12},{wch:14},{wch:30},{wch:8},{wch:8},{wch:10},{wch:12},{wch:8},{wch:11},{wch:12},{wch:11},{wch:10},{wch:12},{wch:34}];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,w,'الكشف');wb.Workbook={Views:[{RTL:true}]};
   const out=XLSX.write(wb,{type:'array',bookType:'xlsx'});
   if(DL){try{await DL.save({filename:'كشف '+e.name.replace(/[\\\/:*?"<>|]/g,' ')+' '+m+'.xlsx',data:new Blob([out])});toast('اتنزّل ✓')}catch(x){if(x?.code!=='declined')toast('التنزيل مش متاح هنا')}}else toast('التنزيل مش متاح هنا');
