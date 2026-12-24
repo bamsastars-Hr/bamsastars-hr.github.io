@@ -563,7 +563,9 @@ const msnOf=(d,id)=>((S.msnIdx?.[d+'|'+id])||[]).filter(m=>!(m.day<d&&msnPunchEn
 function msnSpan(m,d,sh){const g=d===m.day?tm(hmC(m.go_at)):0;const bd=m.back_at?cairoDay(m.back_at):null;const pe=d===m.day&&msnPunchEnd(m);let b;if(pe)b=tm(pe);else if(bd===d)b=tm(hmC(m.back_at));else if(bd&&bd>d)b=1440;else if(!m.back_at&&d<todayStr())b=m.mtype==='سفر'?1440:tm(sh.end);else if(!m.back_at)b=Math.max(g,tm(nowHM()));else b=tm(sh.end);return[g,Math.max(g,b)]}
 const msnTxt=m=>'مأمورية'+(m.mtype?' '+m.mtype:'')+': '+(m.dest?m.dest+' — ':'')+m.reason+' ('+hmC(m.go_at)+' ← '+(m.back_at?hmC(m.back_at)+(cairoDay(m.back_at)!==m.day?' يوم '+fmtD(cairoDay(m.back_at)):'')+(m.end_kind==='home'?' روّح':''):'لسه برا')+')';
 const mvGo=(M,d)=>M.filter(m=>m.mv&&m.day===d).map(m=>hmC(m.go_at)).sort()[0]||'';
-const rec=(d,id)=>{let r=rec00(d,id);const M=msnOf(d,id);if(!M.length)return r;const go=mvGo(M,d);
+// إذن سجّلته العمليات ما بيخليش الغياب «بإذن» غير لما الأدمن أو الـHR يختاروا كده
+const rec=(d,id)=>{const q=recM(d,id);return q&&q.excU&&q.exc&&stOf(q,d)==='غ'&&(d<todayStr()||q.st)?{...q,exc:'',excX:q.permBy||q.who||'العمليات'}:q};
+const recM=(d,id)=>{let r=rec00(d,id);const M=msnOf(d,id);if(!M.length)return r;const go=mvGo(M,d);
   if(!r||(!r.st&&!r.in&&!r.lateIn&&!r.out))return{...(r||{}),st:'مأ',src:'msn',msns:M,...(go?{mvIn:go,mvOut:M.filter(m=>m.mv&&m.back_at&&cairoDay(m.back_at)===d&&(m.end_kind==='home'||d<todayStr())).map(m=>hmC(m.back_at)).sort().pop()||''}:{}),note:[r?.note,...M.map(msnTxt)].filter(Boolean).join(' | ')};
   const q={...r,msns:M};
   if(go&&(!q.st||(q.st==='ح'&&q.src==='bio'))&&(!q.in||(q.src==='bio'&&tm(q.in)>tm(go)))){const e=S.emps.find(x=>x.id===id),le=e&&shiftOf(e,d).lateEnd;if(!(le&&tm(go)>tm(le))){const f=q.in||q.lateIn;q.in=q.mvIn=go;delete q.lateIn;if(!q.out&&f)q.out=f}}
@@ -825,7 +827,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261224145213';
+const BUILD='20261224153831';
 async function verCheck(){try{if(location.protocol==='file:')return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;const nw=await fetch('./?u='+j.build,{cache:'no-store'}),nt=await nw.clone().text();if(!nw.ok||!nt.includes(j.build))return;try{await(await caches.open('shell')).put('./',nw)}catch(e){}
   const busy=$('#dlg')?.open||(REP&&(Object.values(MVD).some(d=>d.up)||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')))||$('#sync')?.classList.contains('saving');if(!busy){try{if(REP)sessionStorage.setItem('basmaMVD',JSON.stringify({d:MVD,t:S.rtab}));sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(window.EMP){S.updW=1;clearTimeout(S.updT);S.updT=setTimeout(verCheck,20000);return}
@@ -1436,7 +1438,7 @@ function dayDlg(id){
   <label><span id="lout">${s==='مأ'?'رجع الساعة (سيبه فاضي لو مش معروف)':'مشي بدري؟ مشي الساعة'}</span><input class="in" type="time" name="out" value="${esc(r.out||'')}"></label>
   <label>إذن (دقيقة)<input class="in" type="number" min="0" name="perm" value="${esc(r.perm||'')}" placeholder="0"></label>
   <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="comp" ${r.comp?'checked':''} style="width:20px;height:20px;flex:none"> الإذن ده بتعويض — هيقعد بعد ميعاد انصرافه بنفس الوقت (الوقت اللي يعوّضه بيتشال من الإذن ومش بيتحسب إضافي)</label>
-  <div style="grid-column:1/-1" class="excbox"><b>فيه إذن؟</b> <span class="mute small">(لازم تختار لو فيه غياب أو نص يوم أو أجازة أو تأخير أو انصراف بدري أو إذن)</span>
+  <div style="grid-column:1/-1" class="excbox">${r.excX?`<div style="margin-bottom:8px;font-weight:700;color:light-dark(#7a4c00,#ffd98a)">${esc(r.excX)} من العمليات سجّل إذن${+r.perm?' '+r.perm+' دقيقة':''}، بس اليوم غياب. لو موافق اختار «بإذن».</div>`:''}<b>فيه إذن؟</b> <span class="mute small">(لازم تختار لو فيه غياب أو نص يوم أو أجازة أو تأخير أو انصراف بدري أو إذن)</span>
   <div class="dopts" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px">${Object.entries(EXC).filter(([k])=>k!=='app'||DX.exc==='app').map(([k,t])=>`<button type="button" class="dopt ${DX.exc===k?'on':''}" style="--c:${k==='none'?'var(--r)':'var(--g)'}" data-x="dexc" data-v="${k}">${t}</button>`).join('')}</div>
   <div id="paperbox" style="margin-top:10px;${DX.exc==='paper'?'':'display:none'}"><span class="mute small">✓ الإذن الورقي متوافق عليه وموجود عند الـ HR — مش محتاج صورة.</span></div></div></div>
   ${s==='مأ'&&!r.autoTrip&&punchOf(d,id)?`<label style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-weight:600;color:var(--r)"><input type="checkbox" name="tripOk" ${r.tripOk?'checked':''} style="width:20px;height:20px;flex:none"> ⚠ فيه بصمة اليوم ده (${esc(punchOf(d,id).first)}${punchOf(d,id).last!==punchOf(d,id).first?' – '+esc(punchOf(d,id).last):''}) — راجعتها والمأمورية مظبوطة</label>`:''}
@@ -1462,7 +1464,7 @@ function daySave(){
   if(stOf(tmp,d)==='ح'&&!tmp.in&&!tmp.lateIn){toast('مينفعش «حاضر» من غير ساعة وصول — اكتب وصل الساعة كام، أو اختار حالة تانية (مأمورية / عن بعد / غياب…)');document.querySelector('#dlg [name=in]')?.focus();return}
   if(stOf(tmp,d)==='ح'&&d<todayStr()&&!tmp.out&&!punchOf(d,DX.id)){toast('مينفعش «حاضر» من غير ساعة انصراف — اكتب مشي الساعة كام');document.querySelector('#dlg [name=out]')?.focus();return}
   if(needsExc(e,tmp,d)&&!DX.exc){toast('اختار: بإذن ولا بدون إذن؟');document.querySelector('.excbox')?.scrollIntoView({block:'center'});return}
-  setRec(d,DX.id,{...p,exc:DX.exc||'',imgs:DX.imgs.length?DX.imgs:'',src:old.src==='msn'?'':old.src});$('#dlg').close();render();toast('اتسجل ✓');
+  setRec(d,DX.id,{...p,excU:'',exc:DX.exc||'',imgs:DX.imgs.length?DX.imgs:'',src:old.src==='msn'?'':old.src});$('#dlg').close();render();toast('اتسجل ✓');
 }
 /* ===== كشف الحضور اليومي (Excel + PDF) ===== */
 const DEPC=['#C6E0B4','#FFE699','#BDD7EE','#F8CBAD','#D9D2E9','#C9E7E3','#E4C9A8','#E2EFDA','#FCE4D6','#DDDDDD'];
@@ -1539,7 +1541,10 @@ function printReport(dept){
   document.body.classList.add('rep-on');const off=()=>{document.body.classList.remove('rep-on');window.removeEventListener('afterprint',off)};window.addEventListener('afterprint',off);setTimeout(()=>window.print(),60);
 }
 function permDlg(id){
-  const e=S.emps.find(x=>x.id===id);if(!e)return;const d=S.date,r=rec(d,id)||{},s=stOf(r,d),sh=shiftOf(e,d),half=Math.round(((tm(sh.end)-tm(sh.start)+1440)%1440)/2);
+  const e=S.emps.find(x=>x.id===id);if(!e)return;const d=S.date,r=rec(d,id)||{},s=stOf(r,d);
+  if(d<addDay(todayStr(),-3)||d>addDay(todayStr(),1)){toast('الإذن بيتسجل للنهارده وبكرة ولحد 3 أيام فاتوا. الأقدم من الـ HR.');return}
+  if(s==='غ'&&(d<todayStr()||r.st)){toast('اليوم ده غياب. الإذن عليه من الـ HR بس.');return}
+  const sh=shiftOf(e,d),half=Math.round(((tm(sh.end)-tm(sh.start)+1440)%1440)/2);
   DX={id,exc:(r.exc&&r.exc!=='none')?r.exc:'paper'};
   const Q=[[30,'نص ساعة'],[60,'ساعة'],[120,'ساعتين'],[180,'3 ساعات'],[half,'نص يوم']];
   openDlg('إذن — '+esc(e.name),`<p class="mute small" style="margin-top:0">${esc(dayLabel(d))} · ${esc(SC[s]?.t||'—')}${r.in?' · حضور '+esc(r.in):''}${r.out?' · انصراف '+esc(r.out):''}</p>
@@ -1555,7 +1560,7 @@ async function savePermRO(id){
   if(m<0||m>720){toast('مدة الإذن غلط');return}if(!m&&!note){toast('اكتب مدة الإذن أو السبب');return}
   try{const{data,error}=await SB.rpc('user_add_perm',{p_date:d,p_emp:id,p_perm:m||0,p_exc:DX.exc||'paper',p_note:note});if(error)throw error;
     const day=S.days[d]||(S.days[d]={recs:{}});day.recs=day.recs||{};day.recs[id]=data;$('#dlg').close();render();toast('اتسجل الإذن ✓')}
-  catch(e){toast(/bad_date/.test(e?.message||'')?'مينفعش تسجل إذن لليوم ده':'مقدرناش نحفظ — جرّب تاني')}
+  catch(e){toast(/absent/.test(e?.message||'')?'اليوم ده غياب. الإذن عليه من الـ HR بس.':/bad_date/.test(e?.message||'')?'مينفعش تسجل إذن لليوم ده':'مقدرناش نحفظ — جرّب تاني')}
 }
 
 function noteDlg(id){
