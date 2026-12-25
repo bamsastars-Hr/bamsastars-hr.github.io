@@ -9,6 +9,8 @@ $UPSTAMP=Join-Path $PSScriptRoot 'last-update.txt'
 $HBF=Join-Path $PSScriptRoot 'heartbeat.txt'
 $OKSTAMP=Join-Path $PSScriptRoot 'last-ok.txt'
 $BKSTAMP=Join-Path $PSScriptRoot 'last-backup.txt'
+$BKTRY=Join-Path $PSScriptRoot 'last-backup-try.txt'
+$ARSTAMP=Join-Path $PSScriptRoot 'last-archive.txt'
 function Beat(){try{Set-Content -Path $HBF -Value (Get-Date).ToString('o')}catch{}}
 $ip=$DEV_IP;try{if(Test-Path $IPF){$t=(Get-Content $IPF -Raw).Trim();if($t -match '^\d+\.\d+\.\d+\.\d+$'){$ip=$t}}}catch{}
 function Log([string]$m){$l=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+'  '+$m;try{if((Test-Path $LOG) -and (Get-Item $LOG).Length -gt 500000){Remove-Item $LOG -Force};Add-Content -Path $LOG -Value $l -Encoding UTF8}catch{};Write-Host $l}
@@ -149,10 +151,49 @@ function BackupNow(){
     $f=Join-Path $dir ('basma-backup-'+(Get-Date).ToString('yyyy-MM-dd')+'.json.gz')
     $fs=[IO.File]::Create($f);$gz=New-Object IO.Compression.GZipStream($fs,[IO.Compression.CompressionMode]::Compress);$gz.Write($bytes,0,$bytes.Length);$gz.Close();$fs.Close()
     Set-Content -Path $BKSTAMP -Value (Get-Date).ToString('o')
-    Get-ChildItem $dir -Filter 'basma-backup-*.json.gz'|Sort-Object Name -Descending|Select-Object -Skip 20|Remove-Item -Force
-    foreach($dl in 'D','E','F','G','H','I','J','K'){foreach($nm in @('My Drive',(-join([char[]](0x0645,0x0644,0x0641,0x0627,0x062A,0x064A))),'Mon Drive')){$md=$dl+':\'+$nm;if(Test-Path $md){try{$cd=Join-Path $md 'BasmaHR-backups';if(-not(Test-Path $cd)){New-Item -ItemType Directory -Path $cd|Out-Null};Copy-Item $f $cd -Force;Get-ChildItem $cd -Filter 'basma-backup-*.json.gz'|Sort-Object Name -Descending|Select-Object -Skip 20|Remove-Item -Force;Log ('backup copied to '+$cd)}catch{Log ('ERR drive copy: '+$_.Exception.Message)}}}}
+    Get-ChildItem $dir -Filter 'basma-backup-*.json.gz'|Sort-Object Name -Descending|Select-Object -Skip 60|Remove-Item -Force
     Log ('backup saved '+$f+' ('+[Math]::Round($bytes.Length/1024)+' KB)')
   }catch{Log ('ERR backup: '+$_.Exception.Message)}
+}
+function Hours([string]$f){try{if(Test-Path $f){return ((Get-Date)-[datetime](Get-Content $f -Raw).Trim()).TotalHours}}catch{};return 99999}
+function DriveDir(){
+  foreach($dl in 'D','E','F','G','H','I','J','K'){foreach($nm in @('My Drive',(-join([char[]](0x0645,0x0644,0x0641,0x0627,0x062A,0x064A))),'Mon Drive')){$md=$dl+':\'+$nm;if(Test-Path -LiteralPath (Join-Path $md 'BasmaHR-backups')){return $md}}}
+  return $null
+}
+function MkD([string]$p){if(-not(Test-Path -LiteralPath $p)){New-Item -ItemType Directory -Path $p -Force|Out-Null};return $p}
+function ArchiveNow(){
+  $t0=Get-Date;$nd=0;$nt=0;$np=0;$bad=0
+  try{
+    Set-Content -Path $ARSTAMP -Value (Get-Date).ToString('o')
+    $md=DriveDir;if(-not $md){Log 'archive: google drive not found on this pc';return}
+    $j=@{p_key=$AGENT_KEY}|ConvertTo-Json -Compress
+    $r=Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/agent_arch') -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec 120
+    $a=[Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())|ConvertFrom-Json
+    $root=MkD (Join-Path $md ([string]$a.root))
+    $dd=MkD (Join-Path $root ([string]$a.data))
+    foreach($f in @(Get-ChildItem (Join-Path $PSScriptRoot 'backups') -Filter 'basma-backup-*.json.gz')){$to=Join-Path $dd $f.Name;if((-not(Test-Path -LiteralPath $to)) -or (Get-Item -LiteralPath $to).Length -ne $f.Length){Copy-Item -LiteralPath $f.FullName -Destination $to -Force;$nd++}}
+    $u8=New-Object Text.UTF8Encoding($true)
+    foreach($x in @($a.days)){if(-not $x){continue};$to=Join-Path (MkD (Join-Path (Join-Path $root ([string]$a.diary)) ([string]$x.d))) ([string]$x.f);$tx=([string]$x.t) -replace "`r?`n","`r`n";$old='';if(Test-Path -LiteralPath $to){$old=[IO.File]::ReadAllText($to)};if($old -ne $tx){[IO.File]::WriteAllText($to,$tx,$u8);$nt++}}
+    Beat
+    $have=@{};$PH=Join-Path $root ([string]$a.pics)
+    $h2=@{apikey=$SB_KEY;Authorization=('Bearer '+$SB_KEY);'x-agent-key'=$AGENT_KEY}
+    $tmp=Join-Path $PSScriptRoot 'photo.tmp'
+    foreach($x in @($a.photos)){
+      if(-not $x){continue}
+      if(((Get-Date)-$t0).TotalSeconds -gt 150){break}
+      $m=[string]$x.d;$pd=Join-Path $PH $m
+      if(-not $have.ContainsKey($m)){$s=@{};if(Test-Path -LiteralPath $pd){foreach($q in @(Get-ChildItem -LiteralPath $pd -Filter '*.jpg')){$k=$q.BaseName;if($k.Length -ge 6){$s[$k.Substring($k.Length-6)]=1}}};$have[$m]=$s}
+      $f=[string]$x.f;$id=$f.Substring($f.Length-10,6);if($have[$m].ContainsKey($id)){continue}
+      try{
+        Invoke-WebRequest -UseBasicParsing -Uri ($SB_URL.TrimEnd('/')+'/storage/v1/object/authenticated/moves/'+[string]$x.n) -Headers $h2 -OutFile $tmp -TimeoutSec 60
+        $b=[IO.File]::ReadAllBytes($tmp);if($b.Length -lt 500 -or $b[0] -ne 255 -or $b[1] -ne 216){throw 'not a photo'}
+        Copy-Item -LiteralPath $tmp -Destination (Join-Path (MkD $pd) $f) -Force;$have[$m][$id]=1;$np++
+      }catch{$bad++;if($bad -eq 1){Log ('ERR photo: '+$_.Exception.Message)};if($bad -ge 5){break}}
+      Beat
+    }
+    try{if(Test-Path $tmp){Remove-Item $tmp -Force}}catch{}
+    if($nd+$nt+$np+$bad -gt 0){Log ('archive ok: backups '+$nd+', diary '+$nt+', photos '+$np+', failed '+$bad)}
+  }catch{Log ('ERR archive: '+$_.Exception.Message)}
 }
 function MyIPs(){try{return @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName())|Where-Object{$_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('169.254')}|ForEach-Object{$_.ToString()})}catch{return @()}}
 function FindDevice(){
@@ -224,8 +265,9 @@ try{$tk=Get-ScheduledTask -TaskName 'BasmaHR Fingerprint' -ErrorAction Stop;if($
 try{
   SelfUpdate
   $q0=$null;try{$q0=Rpc 'agent_poll' @{p_key=$AGENT_KEY};ApplyCfg $q0}catch{}
-  $bkDue=$true;try{if(Test-Path $BKSTAMP){$bkDue=((Get-Date)-[datetime](Get-Content $BKSTAMP -Raw).Trim()).TotalDays -ge 3}}catch{}
-  if($bkDue -and $q0){Beat;BackupNow}
+  $bkH=Hours $BKSTAMP
+  if($q0 -and ($bkH -ge 26 -or ($bkH -ge 12 -and (Get-Date).Hour -ge 21)) -and (Hours $BKTRY) -ge 0.5){Set-Content -Path $BKTRY -Value (Get-Date).ToString('o');Beat;BackupNow;if((Hours $BKSTAMP) -lt 1){try{Remove-Item $ARSTAMP -Force -ErrorAction SilentlyContinue}catch{}}}
+  if($q0 -and (Hours $ARSTAMP) -ge 3){Beat;ArchiveNow}
   $due=$false;$now=Get-Date
   $times=@('10:00','12:00','15:00','20:30');try{if($q0 -and $q0.zk -and $q0.zk.times){$times=@($q0.zk.times)}}catch{}
   $lastOk=[datetime]'2000-01-01';try{if(Test-Path $OKSTAMP){$lastOk=[datetime](Get-Content $OKSTAMP -Raw).Trim()}}catch{}
