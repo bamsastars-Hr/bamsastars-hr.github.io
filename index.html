@@ -834,7 +834,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261227160057';
+const BUILD='20261227163203';
 async function verCheck(){try{if(location.protocol==='file:'||ASX)return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;const nw=await fetch('./?u='+j.build,{cache:'no-store'}),nt=await nw.clone().text();if(!nw.ok||!nt.includes(j.build))return;try{await(await caches.open('shell')).put('./',nw)}catch(e){}
   const busy=$('#dlg')?.open||(REP&&(Object.values(MVD).some(d=>d.up)||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')))||$('#sync')?.classList.contains('saving');if(!busy){try{if(REP)sessionStorage.setItem('basmaMVD',JSON.stringify({d:MVD,t:S.rtab}));sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(window.EMP){S.updW=1;clearTimeout(S.updT);S.updT=setTimeout(verCheck,20000);return}
@@ -915,8 +915,9 @@ function repAttV(){const m=S.month;if(S.attM!==m)return '<p class="mute">جار�
   ${bal&&!S.balOk?'':bal?`<div class="mvsec"><div class="mvrow"><b>رصيد الإذن والتأخير</b><b>${o.rem?'فاضل '+dHM(o.rem):'خلص'}</b></div><div class="mvbar"><i style="width:${pc}%"></i></div><div class="mute small">من ${dHM(o.allow)} في الشهر. أي تأخير أو إذن بيتخصم منها${o.balOver?'. عدّيت الرصيد بـ '+dHM(o.balOver):''}.</div></div>`:''}
   ${cur?repToday(e,o.cells.find(c=>c.d===td)):''}${(R=>R.length?`<button class="btn mvbig" style="justify-content:space-between" data-x="rpdays" aria-expanded="${!!S.dOpen}"><span>باقي أيام الشهر (${R.length})</span><span>${S.dOpen?'▴':'▾'}</span></button>${S.dOpen?R.map(c=>repDay(e,c,1)).join(''):''}`:'')(L.filter(c=>c.d!==td))}`}
 let PUNCHGO=0;const punchGo=()=>{if(!REP||!PUNCHGO)return;PUNCHGO=0;if($('#dlg').open)return;if(REP.rqd?.on?.punch&&rqLeft('punch')&&!REP.rqd.list.some(r=>r.type==='punch'&&r.day===todayStr()&&r.d.k==='in'&&r.st!=='no'))rqDlg('punch',todayStr(),'in');else{S.rtab='rq';render()}};
-if(window.EMP)addEventListener('hashchange',()=>{if(location.hash==='#punch'){PUNCHGO=1;if(REP){history.replaceState(null,'','#mv');S.view='mv';render();punchGo()}}});
-function repStart(d){if(location.hash==='#punch')PUNCHGO=1;setTimeout(punchGo,300);repTake(d);AUTH='rep';RPST='in';RPMSG='';S.view='mv';if(location.hash!=='#mv')history.replaceState(null,'','#mv');render();clearInterval(RPT);mgLoad();if(!ASV)setTimeout(repDev,1500);RPT=setInterval(()=>{if(!document.hidden){repPoll();mgLoad();if(REP?.cash){rbLoad();if(S.rtab==='safe')sfLoad();if(REP.xp&&S.rtab==='exp')xpLoad()}if(Date.now()-(S.attT||0)>55000)repAtt()}},20000);if(!ASV)repPushAuto()}
+const noteGo=()=>{const k=REP?.stk?'nts':REP?.cash?'mgn':'';if(k)S.rtab=k;return k};
+if(window.EMP)addEventListener('hashchange',()=>{if(location.hash==='#mgn'&&REP){noteGo();history.replaceState(null,'','#mv');S.view='mv';if($('#dlg').open)$('#dlg').close();render();scrollTo(0,0);mgLoad();return}if(location.hash==='#punch'){PUNCHGO=1;if(REP){history.replaceState(null,'','#mv');S.view='mv';render();punchGo()}}});
+function repStart(d){if(location.hash==='#punch')PUNCHGO=1;setTimeout(punchGo,300);const ng=location.hash==='#mgn';repTake(d);if(ng)noteGo();AUTH='rep';RPST='in';RPMSG='';S.view='mv';if(location.hash!=='#mv')history.replaceState(null,'','#mv');render();clearInterval(RPT);mgLoad();if(!ASV)setTimeout(repDev,1500);RPT=setInterval(()=>{if(!document.hidden){repPoll();mgLoad();if(REP?.cash){rbLoad();if(S.rtab==='safe')sfLoad();if(REP.xp&&S.rtab==='exp')xpLoad()}if(Date.now()-(S.attT||0)>55000)repAtt()}},20000);if(!ASV)repPushAuto()}
 document.addEventListener('visibilitychange',()=>{if(REP&&!document.hidden){repPoll();repDev()}});
 // ===== مدير المخزون: مأمورية من تطبيقه، والعمليات بتأكدها
 const stOps=()=>OWNER||SESSION?.role==='user',stLoad=async()=>{if(REP||!stOps()||MODE!=='db'||!SB)return false;const{data}=await SB.rpc('stk_list').then(r=>r,()=>({}));if(!data)return false;const o=JSON.stringify(S.stL||null);S.stL=data;return o!==JSON.stringify(data)};
