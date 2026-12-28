@@ -11,6 +11,9 @@ $OKSTAMP=Join-Path $PSScriptRoot 'last-ok.txt'
 $BKSTAMP=Join-Path $PSScriptRoot 'last-backup.txt'
 $BKTRY=Join-Path $PSScriptRoot 'last-backup-try.txt'
 $ARSTAMP=Join-Path $PSScriptRoot 'last-archive.txt'
+$FUSTAMP=Join-Path $PSScriptRoot 'last-full.txt'
+$FUTRY=Join-Path $PSScriptRoot 'last-full-try.txt'
+$SYSTAMP=Join-Path $PSScriptRoot 'last-sync.txt'
 function Beat(){try{Set-Content -Path $HBF -Value (Get-Date).ToString('o')}catch{}}
 $ip=$DEV_IP;try{if(Test-Path $IPF){$t=(Get-Content $IPF -Raw).Trim();if($t -match '^\d+\.\d+\.\d+\.\d+$'){$ip=$t}}}catch{}
 function Log([string]$m){$l=(Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+'  '+$m;try{if((Test-Path $LOG) -and (Get-Item $LOG).Length -gt 500000){Remove-Item $LOG -Force};Add-Content -Path $LOG -Value $l -Encoding UTF8}catch{};Write-Host $l}
@@ -195,6 +198,75 @@ function ArchiveNow(){
     if($nd+$nt+$np+$bad -gt 0){Log ('archive ok: backups '+$nd+', diary '+$nt+', photos '+$np+', failed '+$bad)}
   }catch{Log ('ERR archive: '+$_.Exception.Message)}
 }
+function RpcRaw([string]$fn,[int]$sec){
+  $j=@{p_key=$AGENT_KEY}|ConvertTo-Json -Compress
+  $r=Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/'+$fn) -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec $sec
+  return ,$r.RawContentStream.ToArray()
+}
+function BkCfg(){return [Text.Encoding]::UTF8.GetString((RpcRaw 'agent_bkcfg' 60))|ConvertFrom-Json}
+function ZipAdd($z,[string]$n,[byte[]]$b){$e=$z.CreateEntry($n,[IO.Compression.CompressionLevel]::Optimal);$s=$e.Open();try{$s.Write($b,0,$b.Length)}finally{$s.Close()}}
+function FullNow(){
+  $tmp=Join-Path $PSScriptRoot 'full.tmp'
+  try{
+    Add-Type -AssemblyName System.IO.Compression
+    $c=BkCfg;$dir=MkD (Join-Path $PSScriptRoot 'full')
+    $data=RpcRaw 'agent_full' 240;if($data.Length -lt 1000 -or $data[$data.Length-1] -ne 125){throw 'short data'}
+    Beat;$miss=0;if(Test-Path $tmp){Remove-Item $tmp -Force}
+    $fs=[IO.File]::Create($tmp);$z=New-Object IO.Compression.ZipArchive($fs,[IO.Compression.ZipArchiveMode]::Create,$false,[Text.Encoding]::UTF8)
+    try{
+      ZipAdd $z ([string]$c.data) $data
+      foreach($f in @($c.files)){try{$w=Invoke-WebRequest -UseBasicParsing -Uri (([string]$f.u)+'?t='+[DateTime]::Now.Ticks) -TimeoutSec 40;$b=$w.RawContentStream.ToArray();if($b.Length -lt 10){throw 'empty'};ZipAdd $z ([string]$f.n) $b}catch{$miss++};Beat}
+    }finally{$z.Dispose();$fs.Close()}
+    $to=Join-Path $dir (([string]$c.zip)+(Get-Date).ToString('yyyy-MM-dd')+'.zip')
+    Move-Item -LiteralPath $tmp -Destination $to -Force
+    Set-Content -Path $FUSTAMP -Value (Get-Date).ToString('o')
+    Get-ChildItem -LiteralPath $dir -Filter '*.zip'|Sort-Object Name -Descending|Select-Object -Skip 10|Remove-Item -Force
+    Log ('full copy ready ('+[Math]::Round((Get-Item -LiteralPath $to).Length/1024)+' KB, data '+[Math]::Round($data.Length/1024)+' KB, missing files '+$miss+')')
+  }catch{Log ('ERR full: '+$_.Exception.Message);try{if(Test-Path $tmp){Remove-Item $tmp -Force}}catch{}}
+}
+function CopyTree([string]$from,[string]$to,$t0){
+  $n=0;if(-not(Test-Path -LiteralPath $from)){return 0}
+  foreach($d in @(Get-ChildItem -LiteralPath $from|Where-Object{$_.PSIsContainer})){
+    $dd=MkD (Join-Path $to $d.Name)
+    $have=@{};foreach($h in @(Get-ChildItem -LiteralPath $dd)){$have[$h.Name]=$h}
+    foreach($f in @(Get-ChildItem -LiteralPath $d.FullName|Where-Object{-not $_.PSIsContainer -and $_.Name -ne 'desktop.ini'})){
+      if($have.ContainsKey($f.Name) -and $have[$f.Name].Length -eq $f.Length -and ($f.LastWriteTimeUtc-$have[$f.Name].LastWriteTimeUtc).TotalSeconds -lt 5){continue}
+      if(((Get-Date)-$t0).TotalSeconds -gt 170){return $n}
+      try{Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $dd $f.Name) -Force;$n++}catch{}
+      Beat
+    }
+  }
+  return $n
+}
+function SyncNow(){
+  $t0=Get-Date
+  try{
+    Set-Content -Path $SYSTAMP -Value (Get-Date).ToString('o')
+    $c=BkCfg;$src=Join-Path $PSScriptRoot 'full';$zips=@();if(Test-Path $src){$zips=@(Get-ChildItem -LiteralPath $src -Filter '*.zip'|Sort-Object Name)}
+    if($zips.Count -eq 0){return}
+    $new=$zips[$zips.Count-1];$md=DriveDir;$rep=@{}
+    foreach($d in @($c.dirs)){
+      $d=[string]$d;$rt=[IO.Path]::GetPathRoot($d);$k=$rt.Substring(0,1);if($k -notmatch '[A-Za-z]'){$k=[string][char](65+$rep.Count)};$v=@{ok=$false;err=''}
+      try{
+        if(-not(Test-Path -LiteralPath $rt)){throw 'nodrive'}
+        $di=New-Object IO.DriveInfo $rt;$v.free=[Math]::Round($di.AvailableFreeSpace/1GB,1)
+        try{$v.disk=[int](Get-Partition -DriveLetter $k -ErrorAction Stop).DiskNumber}catch{}
+        if($di.AvailableFreeSpace -lt 300MB){throw 'full'}
+        $null=MkD $d;$np=0
+        foreach($z in $zips){$to=Join-Path $d $z.Name;if((Test-Path -LiteralPath $to) -and (Get-Item -LiteralPath $to).Length -eq $z.Length -and [Math]::Abs(((Get-Item -LiteralPath $to).LastWriteTimeUtc-$z.LastWriteTimeUtc).TotalSeconds) -lt 5){continue}
+          Copy-Item -LiteralPath $z.FullName -Destination $to -Force
+          if((Get-FileHash -LiteralPath $to).Hash -ne (Get-FileHash -LiteralPath $z.FullName).Hash){Remove-Item -LiteralPath $to -Force;throw 'copy check failed'};Beat}
+        [IO.File]::WriteAllText((Join-Path $d ([string]$c.readme)),(([string]$c.text) -replace "`r?`n","`r`n"),(New-Object Text.UTF8Encoding($true)))
+        if($md){$r0=Join-Path $md ([string]$c.root);foreach($s in @([string]$c.diary,[string]$c.pics)){$np+=CopyTree (Join-Path $r0 $s) (Join-Path $d $s) $t0}}
+        $v.last=$new.Name;$v.kb=[Math]::Round($new.Length/1024);$v.n=@(Get-ChildItem -LiteralPath $d -Filter '*.zip').Count
+        $pp=Join-Path $d ([string]$c.pics);$v.ph=0;if(Test-Path -LiteralPath $pp){$v.ph=@(Get-ChildItem -LiteralPath $pp -Recurse -Filter '*.jpg').Count}
+        $v.ok=$true;Log ('copy on '+$k+': '+$v.n+' files, photos '+$v.ph+', new '+$np)
+      }catch{$v.err=[string]$_.Exception.Message;if($v.err.Length -gt 120){$v.err=$v.err.Substring(0,120)};Log ('ERR copy on '+$k+': '+$v.err)}
+      $rep[$k]=$v
+    }
+    Rpc 'agent_bkrep' @{p_key=$AGENT_KEY;p=$rep}|Out-Null
+  }catch{Log ('ERR sync: '+$_.Exception.Message)}
+}
 function MyIPs(){try{return @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName())|Where-Object{$_.AddressFamily -eq 'InterNetwork' -and -not $_.ToString().StartsWith('169.254')}|ForEach-Object{$_.ToString()})}catch{return @()}}
 function FindDevice(){
   $found=@()
@@ -268,6 +340,9 @@ try{
   $bkH=Hours $BKSTAMP
   if($q0 -and ($bkH -ge 26 -or ($bkH -ge 12 -and (Get-Date).Hour -ge 21)) -and (Hours $BKTRY) -ge 0.5){Set-Content -Path $BKTRY -Value (Get-Date).ToString('o');Beat;BackupNow;if((Hours $BKSTAMP) -lt 1){try{Remove-Item $ARSTAMP -Force -ErrorAction SilentlyContinue}catch{}}}
   if($q0 -and (Hours $ARSTAMP) -ge 3){Beat;ArchiveNow}
+  $fuH=Hours $FUSTAMP
+  if($q0 -and ($fuH -ge 26 -or ($fuH -ge 12 -and (Get-Date).Hour -ge 21)) -and (Hours $FUTRY) -ge 0.5){Set-Content -Path $FUTRY -Value (Get-Date).ToString('o');Beat;FullNow;if((Hours $FUSTAMP) -lt 1){try{Remove-Item $SYSTAMP -Force -ErrorAction SilentlyContinue}catch{}}}
+  if($q0 -and (Hours $SYSTAMP) -ge 3){Beat;SyncNow}
   $due=$false;$now=Get-Date
   $times=@('10:00','12:00','15:00','20:30');try{if($q0 -and $q0.zk -and $q0.zk.times){$times=@($q0.zk.times)}}catch{}
   $lastOk=[datetime]'2000-01-01';try{if(Test-Path $OKSTAMP){$lastOk=[datetime](Get-Content $OKSTAMP -Raw).Trim()}}catch{}
