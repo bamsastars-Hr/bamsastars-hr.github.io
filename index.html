@@ -661,8 +661,19 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(needRender&&!$('#vie
 
 let SB=null;
 // بعد ميعاد ورقة الحسابات: أي مصروف يتسجل بيسأل ينزل في ورقة النهارده ولا اللي بعدها
+// كل القرايات اللي بتتطلب في نفس اللحظة بتتجمع في طلب واحد، ولو السيرفر مزحوم أو النت قطع بتتعاد لوحدها
+const MXF=new Set(['docs_rd','msn_rd','dev_open','rb_data','car_data','exp_data','mv_fuel_list','cu_list','mg_list','rq_list','bk_st','dev_list','punch_days','mv_list','mv_money','admin_users','stk_list','safe_data','rp_data','eye_st','msg_list']);
+const mxBad=(e,st)=>e&&(!e.code||/^(57014|PGRST00\d|53\d+|08\w+|55P03|40\w+)$/.test(e.code)||st===0||st>=500||st===429),mxW=ms=>new Promise(z=>setTimeout(z,ms));
+function mxOn(c,o){const base=c.rpc;let q=[],tm=null;
+  const go=async(f,a)=>{let r;for(let i=0;i<4;i++){try{r=await o(f,a)}catch(e){r={data:null,error:{message:String(e?.message||e)},status:0}}if(!r.error||!mxBad(r.error,r.status))return r;if(i<3)await mxW(1200*(i+1)*(i+1)+Math.random()*1500)}PLJ.forEach(p=>p.again=true);return r};
+  const flush=async()=>{tm=null;const Q=q;q=[];const M=new Map();for(const x of Q){const k=x.f+JSON.stringify(x.a||{});M.has(k)?M.get(k).res.push(x.res):M.set(k,{f:x.f,a:x.a,res:[x.res]})}
+    const L=[...M.values()],put=(x,r)=>x.res.forEach((z,i)=>z(i&&r.data?{...r,data:JSON.parse(JSON.stringify(r.data))}:r));
+    if(L.length===1){put(L[0],await go(L[0].f,L[0].a));return}
+    for(let i=0;i<L.length;i+=40){const P=L.slice(i,i+40),r=await go('multi',{p:P.map(x=>({f:x.f,a:x.a||{}}))});
+      P.forEach((x,j)=>{const d=r.data?.[j];put(x,r.error?{data:null,error:r.error,status:r.status}:d?.e!==undefined?{data:null,error:{message:d.e,code:d.c},status:400}:{data:d?d.d:null,error:null,status:200})})}};
+  c.rpc=(f,a,z)=>{if(z||!MXF.has(f))return base(f,a,z);return new Promise(res=>{q.push({f,a,res});if(!tm)tm=setTimeout(flush,15)})}}
 const PAPF=new Set(['exp_add','exp_sheet','exp_fuel','rb_do','safe_add']);
-const mkSB=tok=>{const c=supabase.createClient(window.SB_URL,window.SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{headers:tok?{'x-session':tok}:{}}}),o=c.rpc.bind(c);c.rpc=(f,a,z)=>{if(!PAPF.has(f))return o(f,a,z);const p=Promise.resolve(o(f,a,z));p.then(q=>{if(!q?.error)setTimeout(papAsk,900)},()=>{});return p};return c};
+const mkSB=tok=>{const c=supabase.createClient(window.SB_URL,window.SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{headers:tok?{'x-session':tok}:{}}}),o=c.rpc.bind(c);c.rpc=(f,a,z)=>{if(!PAPF.has(f))return o(f,a,z);const p=Promise.resolve(o(f,a,z));p.then(q=>{if(!q?.error)setTimeout(papAsk,900)},()=>{});return p};mxOn(c,o);return c};
 const loadTok=()=>{try{return localStorage.getItem('basmaTok')||''}catch(e){return ''}};
 const saveTok=t=>{if(ASX)return;try{t?localStorage.setItem('basmaTok',t):localStorage.removeItem('basmaTok')}catch(e){}};
 DL={save:async({filename,data})=>{const b=data instanceof Blob?data:new Blob([data]);const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);return{status:'saved'}}};
@@ -674,7 +685,7 @@ const PLJ=new Map();let PLT=null,PLB=0,PLV=null;
 const every=(k,deps,fn,o={})=>{PLJ.set(k,{k,deps,fn,v:o.first?0:null,t:Date.now(),...o});if(!PLT)PLT=setTimeout(plTick,o.first?300:2500)};
 async function plTick(now){if(PLB)return;PLB=1;clearTimeout(PLT);let w=document.hidden?45000:15000;try{if(SB&&MODE==='db'&&(REP||AUTH==='ok')){const t0=Date.now(),{data:d,error}=await SB.rpc('ver');if(error)throw error;const ms=Date.now()-t0;
   if(!d){if(REP)await repPoll();else if(!ASX)await meChk()}else{if(!REP&&!ASX&&SESSION&&d.r&&d.r!==SESSION.role)await meChk();PLV=d;const L=[];for(const p of PLJ.values()){if(document.hidden&&!p.hid)continue;if(p.v===null){p.v=d;continue}const ch=!p.v||p.deps.some(k=>d[k]!==p.v[k]);if(ch||p.again||Date.now()-p.t>3e5){p.v=d;p.again=ch;p.t=Date.now();L.push(p)}}
-    for(let i=0;i<L.length;i+=2)await Promise.all(L.slice(i,i+2).map(p=>Promise.resolve().then(p.fn).catch(()=>{})))}
+    await Promise.all(L.map(p=>Promise.resolve().then(p.fn).catch(()=>{})))}
   if(ms>2500)w=Math.max(w,40000)}}catch(e){w=Math.max(w,30000)}finally{PLB=0;clearTimeout(PLT);PLT=setTimeout(plTick,w+Math.random()*2500)}}
 async function meChk(){try{const{data,error}=await SB.rpc('me');if(error)return;if(!data)logout(REGU()||!ubGet()?'الجهاز ده خرج من البرنامج. ادخل تاني باليوزر والباسورد':'');else if(REGU()?data.role!=='reg':data.role!==SESSION.role){if(REGU()||data.role==='reg'){location.reload();return}SESSION.role=data.role;OWNER=data.role==='admin';render()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PLT)plTick()});
@@ -687,8 +698,8 @@ function makeDB(){
     async get(){const{data,error}=await SB.from('docs').select('path,data').eq('path',path).maybeSingle();if(error)throw error;return snap(data)},
     async set(d){const{error}=await SB.from('docs').upsert({path,coll:path.split('/')[0],month:d?.month||null,data:d,updated_at:new Date().toISOString(),updated_by:SESSION?.name||null});if(error)throw error},
     async delete(){const{error}=await SB.from('docs').delete().eq('path',path);if(error)throw error},
-    onSnapshot(next,err){let last;return poll(async()=>{try{const g=f=>SB.from('docs').select(f).eq('path',path).maybeSingle().then(({data,error})=>{if(error)throw error;return data});let d=await g(last===undefined?'path,data,updated_at':'path,updated_at');const k=d?d.updated_at:'none';if(k!==last){if(last!==undefined&&d)d=await g('path,data,updated_at');last=d?d.updated_at:'none';next(snap(d))}}catch(e){err&&err(e)}})}}},
-   collection(c){const f0={};const q={where(field,op,val){f0[field]=val;return q},onSnapshot(next,err){let M=null;return poll(async()=>{try{const g=(f,P)=>{let r=SB.from('docs').select(f).eq('coll',c);if(f0.month)r=r.eq('month',f0.month);if(P)r=r.in('path',P);return r.limit(2000).then(({data,error})=>{if(error)throw error;return data})};if(!M){M=new Map((await g('path,data,updated_at')).map(x=>[x.path,x]))}else{const L=await g('path,updated_at'),P=L.filter(x=>M.get(x.path)?.updated_at!==x.updated_at).map(x=>x.path),H=new Set(L.map(x=>x.path)),D=[...M.keys()].filter(x=>!H.has(x));if(!P.length&&!D.length)return;const N=P.length?await g('path,data,updated_at',P.length>40?null:P):[];D.forEach(x=>M.delete(x));N.forEach(x=>M.set(x.path,x))}const A=[...M.values()];next({docs:A.map(snap),size:A.length,empty:!A.length,docChanges:()=>[],metadata:{fromCache:false}})}catch(e){err&&err(e)}})}};return q}};
+    onSnapshot(next,err){let last;return poll(async()=>{try{const g=h=>SB.rpc('docs_rd',{p_path:path,p_head:h}).then(({data,error})=>{if(error)throw error;return data?.[0]||null});let d=await g(last!==undefined);const k=d?d.updated_at:'none';if(k!==last){if(last!==undefined&&d)d=await g(false);last=d?d.updated_at:'none';next(snap(d))}}catch(e){err&&err(e)}})}}},
+   collection(c){const f0={};const q={where(field,op,val){f0[field]=val;return q},onSnapshot(next,err){let M=null;return poll(async()=>{try{const g=(h,P)=>SB.rpc('docs_rd',{p_coll:c,p_month:f0.month||null,p_in:P||null,p_head:h}).then(({data,error})=>{if(error)throw error;return data||[]});if(!M){M=new Map((await g(false)).map(x=>[x.path,x]))}else{const L=await g(true),P=L.filter(x=>M.get(x.path)?.updated_at!==x.updated_at).map(x=>x.path),H=new Set(L.map(x=>x.path)),D=[...M.keys()].filter(x=>!H.has(x));if(!P.length&&!D.length)return;const N=P.length?await g(false,P.length>40?null:P):[];D.forEach(x=>M.delete(x));N.forEach(x=>M.set(x.path,x))}const A=[...M.values()];next({docs:A.map(snap),size:A.length,empty:!A.length,docChanges:()=>[],metadata:{fromCache:false}})}catch(e){err&&err(e)}})}};return q}};
 }
 const nextMonth=m=>{const[y,mo]=m.split('-').map(Number);const t=new Date(y,mo,1);return t.getFullYear()+'-'+pad(t.getMonth()+1)};
 const PSUB={};
@@ -843,7 +854,7 @@ async function agentDownload(){
 
 /* ===== الدخول ===== */
 const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
-const BUILD='20261228122441';
+const BUILD='20261228135520';
 async function verCheck(){try{if(location.protocol==='file:'||ASX)return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;const nw=await fetch('./?u='+j.build,{cache:'no-store'}),nt=await nw.clone().text();if(!nw.ok||!nt.includes(j.build))return;try{await(await caches.open('shell')).put('./',nw)}catch(e){}
   const busy=$('#dlg')?.open||(REP&&(Object.values(MVD).some(d=>d.up)||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')))||$('#sync')?.classList.contains('saving');if(!busy){try{if(REP)sessionStorage.setItem('basmaMVD',JSON.stringify({d:MVD,t:S.rtab}));sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(window.EMP){S.updW=1;clearTimeout(S.updT);S.updT=setTimeout(verCheck,20000);return}
@@ -1320,8 +1331,8 @@ async function pushSubscribe(ask){try{if(!('serviceWorker'in navigator)||!('Push
   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:ub64(pub)});const j=sub.toJSON();const{error}=await SB.rpc('push_subscribe',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_ua:navigator.userAgent});if(error)return false;
   localStorage.setItem('basmaPush','1');localStorage.setItem('basmaPushKey',pub);localStorage.removeItem('basmaPushOff');return true}catch(e){return false}}
 async function pushOff(){try{localStorage.setItem('basmaPushOff','1');localStorage.removeItem('basmaPush');const reg=await navigator.serviceWorker?.getRegistration?.();const sub=reg&&await reg.pushManager.getSubscription();if(sub){await SB.rpc('push_unsubscribe',{p_endpoint:sub.endpoint});await sub.unsubscribe().catch(()=>{})}return true}catch(e){return false}}
-async function loadMsn(m){if(MODE!=='db'||!SB)return;try{const{data,error}=await SB.from('missions').select('*').gte('day',m+'-01').lt('day',nextMon(m)+'-01').order('go_at');if(error)return;S.msnM=S.msnM||{};const old=JSON.stringify(S.msnM[m]||null);S.msnM[m]=data||[];if(old!==JSON.stringify(S.msnM[m])){rebuildMsn();return true}}catch(e){}return false}
-async function msnPoll(){const ms=[...new Set([todayStr().slice(0,7),S.month,(S.date||todayStr()).slice(0,7),(S.msnDay||todayStr()).slice(0,7)])];let ch=false;for(const m of ms)if(await loadMsn(m))ch=true;if(await stLoad())ch=true;msnNotify();if(ch)soft();msnBadge()}
+async function loadMsn(m){if(MODE!=='db'||!SB)return;try{const{data,error}=await SB.rpc('msn_rd',{p_a:m+'-01',p_b:nextMon(m)+'-01'});if(error)return;S.msnM=S.msnM||{};const old=JSON.stringify(S.msnM[m]||null);S.msnM[m]=data||[];if(old!==JSON.stringify(S.msnM[m])){rebuildMsn();return true}}catch(e){}return false}
+async function msnPoll(){const ms=[...new Set([todayStr().slice(0,7),S.month,(S.date||todayStr()).slice(0,7),(S.msnDay||todayStr()).slice(0,7)])];const ch=(await Promise.all([...ms.map(loadMsn),stLoad()])).some(Boolean);msnNotify();if(ch)soft();msnBadge()}
 function msnBadge(){const a=$('#navmsn');if(!a)return;const n=msnGroups(allMsn().filter(m=>!m.back_at)).length+(S.stL?.list||[]).filter(q=>q.st==='wait').length;a.textContent='🚗 المأموريات'+(n?' ('+n+')':'')}
 function msnNotify(){const L=allMsn(),cur={};for(const m of L)cur[m.id]=m.back_at?'c':'o';if(MSNSEEN===null){MSNSEEN=cur;return}
   const ev=[];for(const m of L){const was=MSNSEEN[m.id];if(!was&&!m.back_at)ev.push('🚗 مأمورية جديدة: '+m.emp_name+' — '+m.reason+' (خرج '+hmC(m.go_at)+')');else if(was==='o'&&m.back_at)ev.push((m.end_kind==='home'?'🏠 روّح من المأمورية: ':'✅ رجع من المأمورية: ')+m.emp_name+' — '+hmC(m.back_at))}MSNSEEN=cur;
