@@ -11,7 +11,7 @@ $OKSTAMP=Join-Path $PSScriptRoot 'last-ok.txt'
 $BKSTAMP=Join-Path $PSScriptRoot 'last-backup.txt'
 $BKTRY=Join-Path $PSScriptRoot 'last-backup-try.txt'
 $ARSTAMP=Join-Path $PSScriptRoot 'last-archive.txt'
-$FUSTAMP=Join-Path $PSScriptRoot 'last-full.txt'
+$FUSTAMP=Join-Path $PSScriptRoot 'last-full2.txt'
 $FUTRY=Join-Path $PSScriptRoot 'last-full-try.txt'
 $SYSTAMP=Join-Path $PSScriptRoot 'last-sync.txt'
 function Beat(){try{Set-Content -Path $HBF -Value (Get-Date).ToString('o')}catch{}}
@@ -145,12 +145,25 @@ function PushUsers($L){
   [void]$o.Append(']}')
   Invoke-RestMethod -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/push_users') -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($o.ToString())) -TimeoutSec 60|Out-Null
 }
+function RpcRaw([string]$fn,[int]$sec,$more){
+  $q=@{p_key=$AGENT_KEY};if($more){foreach($k in $more.Keys){$q[$k]=$more[$k]}};$j=$q|ConvertTo-Json -Compress
+  $r=Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/'+$fn) -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec $sec
+  return ,$r.RawContentStream.ToArray()
+}
+function AllParts([string]$kind){
+  $names=@([Text.Encoding]::UTF8.GetString((RpcRaw 'agent_parts' 60 @{p_kind=$kind}))|ConvertFrom-Json|ForEach-Object{$_});if($names.Count -lt 20){throw 'no parts'}
+  $ms=New-Object IO.MemoryStream;$h=[Text.Encoding]::UTF8.GetBytes('{"kind":"basma-hr-'+$kind+'","v":4,"at":"'+(Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz')+'"');$ms.Write($h,0,$h.Length)
+  foreach($n in $names){
+    $b=$null;for($t=1;$t -le 3;$t++){try{$b=RpcRaw 'agent_part' 60 @{p_kind=$kind;p_t=[string]$n};break}catch{if($t -eq 3){throw ('part '+$n+': '+$_.Exception.Message)};Start-Sleep -Seconds (5*$t);Beat}}
+    if($b.Length -lt 2 -or ($b[0] -ne 91 -and $b[0] -ne 123)){throw ('bad part '+$n)}
+    $h=[Text.Encoding]::UTF8.GetBytes(',"'+$n+'":');$ms.Write($h,0,$h.Length);$ms.Write($b,0,$b.Length);Beat;Start-Sleep -Milliseconds 400
+  }
+  $ms.WriteByte(125);$script:partN=$names.Count;return ,$ms.ToArray()
+}
 function BackupNow(){
   try{
     $dir=Join-Path $PSScriptRoot 'backups';if(-not(Test-Path $dir)){New-Item -ItemType Directory -Path $dir|Out-Null}
-    $j=@{p_key=$AGENT_KEY}|ConvertTo-Json -Compress
-    $r=Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/agent_backup') -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec 240
-    $bytes=$r.RawContentStream.ToArray();if($bytes.Length -lt 100){throw 'empty'}
+    $bytes=AllParts 'drive';if($bytes.Length -lt 100){throw 'empty'}
     $f=Join-Path $dir ('basma-backup-'+(Get-Date).ToString('yyyy-MM-dd')+'.json.gz')
     $fs=[IO.File]::Create($f);$gz=New-Object IO.Compression.GZipStream($fs,[IO.Compression.CompressionMode]::Compress);$gz.Write($bytes,0,$bytes.Length);$gz.Close();$fs.Close()
     Set-Content -Path $BKSTAMP -Value (Get-Date).ToString('o')
@@ -198,11 +211,6 @@ function ArchiveNow(){
     if($nd+$nt+$np+$bad -gt 0){Log ('archive ok: backups '+$nd+', diary '+$nt+', photos '+$np+', failed '+$bad)}
   }catch{Log ('ERR archive: '+$_.Exception.Message)}
 }
-function RpcRaw([string]$fn,[int]$sec){
-  $j=@{p_key=$AGENT_KEY}|ConvertTo-Json -Compress
-  $r=Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($SB_URL.TrimEnd('/')+'/rest/v1/rpc/'+$fn) -Headers $HDRS -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($j)) -TimeoutSec $sec
-  return ,$r.RawContentStream.ToArray()
-}
 function BkCfg(){return [Text.Encoding]::UTF8.GetString((RpcRaw 'agent_bkcfg' 60))|ConvertFrom-Json}
 function ZipAdd($z,[string]$n,[byte[]]$b){$e=$z.CreateEntry($n,[IO.Compression.CompressionLevel]::Optimal);$s=$e.Open();try{$s.Write($b,0,$b.Length)}finally{$s.Close()}}
 function FullNow(){
@@ -210,7 +218,7 @@ function FullNow(){
   try{
     Add-Type -AssemblyName System.IO.Compression
     $c=BkCfg;$dir=MkD (Join-Path $PSScriptRoot 'full')
-    $data=RpcRaw 'agent_full' 240;if($data.Length -lt 1000 -or $data[$data.Length-1] -ne 125){throw 'short data'}
+    $data=AllParts 'full';if($data.Length -lt 1000 -or $data[$data.Length-1] -ne 125){throw 'short data'}
     Beat;$miss=0;if(Test-Path $tmp){Remove-Item $tmp -Force}
     $fs=[IO.File]::Create($tmp);$z=New-Object IO.Compression.ZipArchive($fs,[IO.Compression.ZipArchiveMode]::Create,$false,[Text.Encoding]::UTF8)
     try{
@@ -221,7 +229,7 @@ function FullNow(){
     Move-Item -LiteralPath $tmp -Destination $to -Force
     Set-Content -Path $FUSTAMP -Value (Get-Date).ToString('o')
     Get-ChildItem -LiteralPath $dir -Filter '*.zip'|Sort-Object Name -Descending|Select-Object -Skip 10|Remove-Item -Force
-    Log ('full copy ready ('+[Math]::Round((Get-Item -LiteralPath $to).Length/1024)+' KB, data '+[Math]::Round($data.Length/1024)+' KB, missing files '+$miss+')')
+    Log ('full copy ready ('+[Math]::Round((Get-Item -LiteralPath $to).Length/1024)+' KB, data '+[Math]::Round($data.Length/1024)+' KB, parts '+$script:partN+', missing files '+$miss+')')
   }catch{Log ('ERR full: '+$_.Exception.Message);try{if(Test-Path $tmp){Remove-Item $tmp -Force}}catch{}}
 }
 function CopyTree([string]$from,[string]$to,$t0){
@@ -340,8 +348,9 @@ try{
   $bkH=Hours $BKSTAMP
   if($q0 -and ($bkH -ge 26 -or ($bkH -ge 12 -and (Get-Date).Hour -ge 21)) -and (Hours $BKTRY) -ge 0.5){Set-Content -Path $BKTRY -Value (Get-Date).ToString('o');Beat;BackupNow;if((Hours $BKSTAMP) -lt 1){try{Remove-Item $ARSTAMP -Force -ErrorAction SilentlyContinue}catch{}}}
   if($q0 -and (Hours $ARSTAMP) -ge 3){Beat;ArchiveNow}
-  $fuH=Hours $FUSTAMP
-  if($q0 -and ($fuH -ge 26 -or ($fuH -ge 12 -and (Get-Date).Hour -ge 21)) -and (Hours $FUTRY) -ge 0.5){Set-Content -Path $FUTRY -Value (Get-Date).ToString('o');Beat;FullNow;if((Hours $FUSTAMP) -lt 1){try{Remove-Item $SYSTAMP -Force -ErrorAction SilentlyContinue}catch{}}}
+  $slot=(Get-Date).Date.AddHours(21);if((Get-Date) -lt $slot){$slot=$slot.AddDays(-1)}
+  $fuL=[datetime]'2000-01-01';try{if(Test-Path $FUSTAMP){$fuL=[datetime](Get-Content $FUSTAMP -Raw).Trim()}}catch{}
+  if($q0 -and $fuL -lt $slot -and (Hours $FUTRY) -ge 0.5){Set-Content -Path $FUTRY -Value (Get-Date).ToString('o');Beat;FullNow;if((Hours $FUSTAMP) -lt 1){try{Remove-Item $SYSTAMP -Force -ErrorAction SilentlyContinue}catch{}}}
   if($q0 -and (Hours $SYSTAMP) -ge 3){Beat;SyncNow}
   $due=$false;$now=Get-Date
   $times=@('10:00','12:00','15:00','20:30');try{if($q0 -and $q0.zk -and $q0.zk.times){$times=@($q0.zk.times)}}catch{}
