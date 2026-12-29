@@ -223,6 +223,7 @@ function FullNow(){
     $fs=[IO.File]::Create($tmp);$z=New-Object IO.Compression.ZipArchive($fs,[IO.Compression.ZipArchiveMode]::Create,$false,[Text.Encoding]::UTF8)
     try{
       ZipAdd $z ([string]$c.data) $data
+      try{$pv=[Text.Encoding]::UTF8.GetString((RpcRaw 'agent_pay' 60))|ConvertFrom-Json;foreach($f in @($pv.files)){if($f){ZipAdd $z ([string]$f.n) ([Text.Encoding]::UTF8.GetBytes([string]$f.t))}}}catch{$miss++;Log ('ERR pay files: '+$_.Exception.Message)}
       foreach($f in @($c.files)){try{$w=Invoke-WebRequest -UseBasicParsing -Uri (([string]$f.u)+'?t='+[DateTime]::Now.Ticks) -TimeoutSec 40;$b=$w.RawContentStream.ToArray();if($b.Length -lt 10){throw 'empty'};ZipAdd $z ([string]$f.n) $b}catch{$miss++};Beat}
     }finally{$z.Dispose();$fs.Close()}
     $to=Join-Path $dir (([string]$c.zip)+(Get-Date).ToString('yyyy-MM-dd')+'.zip')
