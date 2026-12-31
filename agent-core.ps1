@@ -220,7 +220,7 @@ function ArchiveNow(){
     $a=[Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())|ConvertFrom-Json
     $root=MkD (Join-Path $md ([string]$a.root))
     $dd=MkD (Join-Path $root ([string]$a.data))
-    foreach($f in @(Get-ChildItem (Join-Path $PSScriptRoot 'backups') -Filter 'basma-backup-*.json.gz')){$to=Join-Path $dd $f.Name;if((-not(Test-Path -LiteralPath $to)) -or (Get-Item -LiteralPath $to).Length -ne $f.Length){Copy-Item -LiteralPath $f.FullName -Destination $to -Force;$nd++}}
+    foreach($f in @(Get-ChildItem (Join-Path $PSScriptRoot 'backups') -Filter 'basma-backup-*.json.gz'|Sort-Object Name -Descending|Select-Object -First 30)){$to=Join-Path $dd $f.Name;if((-not(Test-Path -LiteralPath $to)) -or (Get-Item -LiteralPath $to).Length -ne $f.Length){Copy-Item -LiteralPath $f.FullName -Destination $to -Force;$nd++}}
     $u8=New-Object Text.UTF8Encoding($true)
     foreach($x in @($a.days)){if(-not $x){continue};$to=Join-Path (MkD (Join-Path (Join-Path $root ([string]$a.diary)) ([string]$x.d))) ([string]$x.f);$tx=([string]$x.t) -replace "`r?`n","`r`n";$old='';if(Test-Path -LiteralPath $to){$old=[IO.File]::ReadAllText($to)};if($old -ne $tx){[IO.File]::WriteAllText($to,$tx,$u8);$nt++}}
     PayDrive $root
@@ -281,6 +281,28 @@ function CopyTree([string]$from,[string]$to,$t0){
   }
   return $n
 }
+function TrimOld([string]$dir,[string]$re,[int]$keep){
+  if($keep -lt 30){return 0}
+  $old=@(Get-ChildItem -LiteralPath $dir|Where-Object{-not $_.PSIsContainer -and $_.Name -match $re}|Sort-Object Name -Descending|Select-Object -Skip $keep)
+  foreach($o in $old){Remove-Item -LiteralPath $o.FullName -Force};return $old.Count
+}
+function ZipDrive($c,[string]$md,$zips){
+  $v=@{ok=$false;err=''}
+  try{
+    if(-not $md){throw 'nodrive'}
+    $di=New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($md));$v.free=[Math]::Round($di.AvailableFreeSpace/1GB,1);if($di.AvailableFreeSpace -lt 300MB){throw 'full'}
+    $dd=MkD (Join-Path (MkD (Join-Path $md ([string]$c.root))) ([string]$c.cloud));$n=0;$last=$null
+    foreach($z in $zips){
+      $last=$z;$to=Join-Path $dd $z.Name;$h=(Get-FileHash -LiteralPath $z.FullName).Hash
+      if((Test-Path -LiteralPath $to) -and (Get-Item -LiteralPath $to).Length -eq $z.Length -and (Get-FileHash -LiteralPath $to).Hash -eq $h){continue}
+      Copy-Item -LiteralPath $z.FullName -Destination $to -Force;if((Get-FileHash -LiteralPath $to).Hash -ne $h){Remove-Item -LiteralPath $to -Force;throw 'copy check failed'};$n++;Beat
+    }
+    $re='^'+[regex]::Escape([string]$c.zip)+'\d{4}-\d{2}-\d{2}\.zip$';$x=(TrimOld $dd $re ([int]$c.keep))+(TrimOld $dd '^basma-backup-\d{4}-\d{2}-\d{2}\.json\.gz$' ([int]$c.keep))
+    $v.last=$last.Name;$v.kb=[Math]::Round($last.Length/1024);$v.n=@(Get-ChildItem -LiteralPath $dd|Where-Object{$_.Name -match $re}).Count;$v.ok=$true
+    if($n+$x -gt 0){Log ('copy on google drive: '+$v.n+' files, new '+$n+', old removed '+$x)}
+  }catch{$v.err=[string]$_.Exception.Message;if($v.err.Length -gt 120){$v.err=$v.err.Substring(0,120)};Log ('ERR copy on google drive: '+$v.err)}
+  return $v
+}
 function SyncNow(){
   $t0=Get-Date
   try{
@@ -307,6 +329,7 @@ function SyncNow(){
       }catch{$v.err=[string]$_.Exception.Message;if($v.err.Length -gt 120){$v.err=$v.err.Substring(0,120)};Log ('ERR copy on '+$k+': '+$v.err)}
       $rep[$k]=$v
     }
+    if($c.cloud){$rep['G']=ZipDrive $c $md $zips}
     Rpc 'agent_bkrep' @{p_key=$AGENT_KEY;p=$rep}|Out-Null
   }catch{Log ('ERR sync: '+$_.Exception.Message)}
 }
