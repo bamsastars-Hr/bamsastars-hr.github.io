@@ -651,14 +651,14 @@ async function saveEmp(e){if(HRV()){hrNo();return}e={...e,at:Date.now()};if(UID)
 async function saveCfg(){if(DB){try{setSync('saving');await DB.doc('cfg/main').set(S.cfg);setSync('ok')}catch(x){setSync('err')}}else{saveLocal();setSync('ok')}}
 const sortEmps=()=>{EMPFP={};S.emps.forEach(e=>{if(e.fp)EMPFP[e.id]=String(e.fp)});return S.emps.sort((a,b)=>(a.order??999)-(b.order??999)||a.name.localeCompare(b.name,'ar'))};
 
-function watchMonth(m){
+const DLD={};function watchMonth(m){
   watchPunch(m);
   if(!DB||subs[m])return;
   subs[m]=DB.collection('days').where('month','==',m).onSnapshot(snap=>{
     let ch=false;
     for(const d of snap.docs){if(dirty.has('days/'+d.id)||saving['days/'+d.id])continue;const v=d.data();S.days[d.id]={recs:v?.recs||{}};ch=true}
     for(const c of snap.docChanges())if(c.type==='removed'&&!dirty.has('days/'+c.doc.id)){delete S.days[c.doc.id];ch=true}
-    if(ch)soft();
+    if(!DLD[m]){DLD[m]=1;ch=true}if(ch)soft();
   },()=>{subs[m]=null});
 }
 function watchPay(m){
@@ -874,7 +874,7 @@ const RO=()=>AUTH==='ok'&&SESSION?.role==='user';
 // 🔐 الـHR بيتفرج ويطبع بس. التعديل ورؤية الرواتب مفتاحين لكل يوزر لوحده عند الأدمن (المدير 29/12)
 const HRN=/^(dst|dsave|dexc|dclear|qadd|addemp|editemp|saveemp|rmemp|rmemp2|backemp|addloan|delloan|editloan|saveloan|addtrav|deltrav|pickday|pickday2|allpresent|allrest|enote|savenote|qnote|impsave|parsepaste|fpautomap|recalc|recalc2|msnnew|msnadd|msnrm|msnsave|msnclose|msnclosesave|msnedit|msneditsave|msndel|paycarry|shapply|saveshifts|saveshifts2|addshift|delshift)$/,HRV=()=>MODE==='db'&&AUTH==='ok'&&SESSION?.role==='hr'&&!S.hrm?.ed,HRS=()=>SESSION?.role==='hr'&&!!S.hrm?.sal,admAt=m=>{const h=/^\d\d:\d\d$/.test(S.hrp?.at||'')?S.hrp.at:'14:00',d=addDay(addDay(m+'-28',4).slice(0,7)+'-01',-1);return{d,h,on:nowCairo()>=d+' '+h,t:'يوم '+fmtD(d)+' الساعة '+ampm(h).replace('AM','ص').replace('PM','م')}},nowCairo=()=>todayStr()+' '+hmC(new Date().toISOString()),SVIS=()=>OWNER?S.hrp?.show!=='0':HRS(),hrNo=()=>{toast('التعديل من الإدارة بس')};
 async function hrLoad(){if(MODE!=='db'||!SB||SESSION?.role!=='hr')return;const{data,error}=await SB.rpc('hr_me').then(r=>r,e=>({error:e}));if(error||!data)return;const o=JSON.stringify(S.hrm),k0=S.hrm?.k;S.hrm=data;if(!data.lv){S.lvD=null;if(S.view==='abw')location.hash='#today'}if(k0!==undefined&&k0!==data.k)for(const m of Object.keys(S.sadj||{}))DB.doc('adm/m-'+m).get().then(d=>{const v=d.exists?d.data():{};S.snote[m]=v.notes||{};S.sadj[m]=v.adj||{};soft()}).catch(()=>{});if(data.sal&&!S.hrSub){S.hrSub=1;DB.doc('sal/main').onSnapshot(s=>{S.salR=s.exists?{hist:{},...s.data()}:null;S.sal=S.hrm?.sal?S.salR:null;soft()},()=>{})}S.sal=data.sal?S.salR||null:null;if(o!==JSON.stringify(data))soft()}
-const BUILD='20261231100051';
+const BUILD='20261231104111';
 async function verCheck(){try{if(location.protocol==='file:'||ASX)return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();if(!j.build||j.build===BUILD)return;const nw=await fetch('./?u='+j.build,{cache:'no-store'}),nt=await nw.clone().text();if(!nw.ok||!nt.includes(j.build))return;try{await(await caches.open('shell')).put('./',nw)}catch(e){}
   const busy=$('#dlg')?.open||(REP&&(Object.values(MVD).some(d=>d.up)||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')))||$('#sync')?.classList.contains('saving');if(!busy){try{if(REP)sessionStorage.setItem('basmaMVD',JSON.stringify({d:MVD,t:S.rtab}));sessionStorage.setItem('basmaMsg','اتحدّث البرنامج لآخر نسخة ✓')}catch(e){}location.reload();return}
   if(window.EMP){S.updW=1;clearTimeout(S.updT);S.updT=setTimeout(verCheck,20000);return}
@@ -2743,7 +2743,7 @@ function effOf(m,x){const adj=(S.sadj?.[m]||{})[x.e.id]||{};const auto={abs:x.gT
 const ABW0='2026-12',LVY=15,LVC=7,abReal=v=>v>=1?1:r2(v),dyN=n=>n===.25?'ربع يوم':n===.5?'نص يوم':n===1?'يوم':n===2?'يومين':r2(n)+(n>2&&n<=10&&n%1===0?' أيام':' يوم'),
   abMon=()=>{const L=[];let[y,m]=ABW0.split('-').map(Number);const c=todayStr().slice(0,7);for(;;){const k=y+'-'+String(m).padStart(2,'0');if(k>c)break;L.push(k);if(++m>12){m=1;y++}}return L},
   // آخر شهرين بيتحسبوا على طول، واللي قبلهم محفوظ
-  abRdy=m=>abMon().slice(-2).includes(m)&&!!PSUB[m]&&!!S.sadj?.[m]&&!!S.abw&&!!S.msnM?.[m]&&Object.keys(S.days).some(d=>d.startsWith(m)),
+  abRdy=m=>abMon().slice(-2).includes(m)&&!!PSUB[m]&&!!S.sadj?.[m]&&!!S.abw&&!!S.msnM?.[m]&&(Object.keys(S.days).some(d=>d.startsWith(m))||!!DLD[m]&&m===todayStr().slice(0,7)),
   // اللي اتشال = كل أيام الغياب ناقص اللي لسه محسوب. لو أكتر من احتمال، المدير بيحدد الأيام
   abPick=(L,a)=>{if(a<=0)return{keep:[],ask:0};const T=L.reduce((n,z)=>n+z.v,0);if(a>=T-.01)return{keep:L.map(z=>z.d),ask:0};const C=[];if(L.length<=14)for(let k=1;k<1<<L.length;k++){let t=0;const K=[];for(let i=0;i<L.length;i++)if(k>>i&1){t+=L[i].v;K.push(L[i].d)}if(Math.abs(t-a)<.01)C.push(K)}
     if(!C.length){let t=0;const K=[];for(const z of L)if(t+z.v<=a+.01){t+=z.v;K.push(z.d)}return{keep:K,ask:1}}C.sort((p,q)=>p.length-q.length);return{keep:C[0],ask:C.length>1?1:0}};
