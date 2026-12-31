@@ -177,6 +177,39 @@ function DriveDir(){
   return $null
 }
 function MkD([string]$p){if(-not(Test-Path -LiteralPath $p)){New-Item -ItemType Directory -Path $p -Force|Out-Null};return $p}
+function Md5([string]$p){return (Get-FileHash -LiteralPath $p -Algorithm MD5).Hash.ToLower()}
+function PayCache(){
+  $dir=MkD (Join-Path $PSScriptRoot 'pay');$out=@();$u8=New-Object Text.UTF8Encoding($false)
+  $l=[Text.Encoding]::UTF8.GetString((RpcRaw 'agent_payl' 60))|ConvertFrom-Json
+  foreach($x in @($l.files)){
+    if(-not $x -or -not $x.n){continue}
+    $sg=([string]$x.n) -split '[\\/]';if($sg.Count -lt 2 -or $sg -contains '..' -or $sg -contains ''){continue}
+    $p=$dir;foreach($s in $sg){$p=Join-Path $p $s}
+    if(-not(Test-Path -LiteralPath $p) -or (Md5 $p) -ne [string]$x.h){
+      $r=[Text.Encoding]::UTF8.GetString((RpcRaw 'agent_payf' 60 @{p_n=[string]$x.n}))|ConvertFrom-Json
+      if(-not $r.t){throw ('empty '+$x.n)}
+      $null=MkD ([IO.Path]::GetDirectoryName($p));[IO.File]::WriteAllText($p,[string]$r.t,$u8);Beat
+      if((Md5 $p) -ne [string]$x.h){Remove-Item -LiteralPath $p -Force;throw ('check failed '+$x.n)}
+    }
+    $out+=@{n=[string]$x.n;p=$p;sg=$sg;h=[string]$x.h}
+  }
+  return $out
+}
+function PayDrive([string]$root){
+  try{
+    $n=0
+    foreach($x in @(PayCache)){
+      if(-not $x){continue}
+      $to=$root;foreach($s in $x.sg){$to=Join-Path $to $s}
+      if(Test-Path -LiteralPath $to){
+        if((Md5 $to) -eq $x.h){continue}
+        if((Get-Item -LiteralPath $x.p).Length -lt (Get-Item -LiteralPath $to).Length*0.9){$kp=Join-Path (MkD (Join-Path (Join-Path $root $x.sg[0]) 'old')) ((Get-Date).ToString('yyyy-MM-dd')+' '+$x.sg[-1]);if(-not(Test-Path -LiteralPath $kp)){Copy-Item -LiteralPath $to -Destination $kp}}
+      }
+      $null=MkD ([IO.Path]::GetDirectoryName($to));Copy-Item -LiteralPath $x.p -Destination $to -Force;if((Md5 $to) -ne $x.h){throw 'copy check failed'};$n++;Beat
+    }
+    if($n -gt 0){Log ('salary archive on drive: '+$n+' files')}
+  }catch{Log ('ERR salary archive: '+$_.Exception.Message)}
+}
 function ArchiveNow(){
   $t0=Get-Date;$nd=0;$nt=0;$np=0;$bad=0
   try{
@@ -190,6 +223,7 @@ function ArchiveNow(){
     foreach($f in @(Get-ChildItem (Join-Path $PSScriptRoot 'backups') -Filter 'basma-backup-*.json.gz')){$to=Join-Path $dd $f.Name;if((-not(Test-Path -LiteralPath $to)) -or (Get-Item -LiteralPath $to).Length -ne $f.Length){Copy-Item -LiteralPath $f.FullName -Destination $to -Force;$nd++}}
     $u8=New-Object Text.UTF8Encoding($true)
     foreach($x in @($a.days)){if(-not $x){continue};$to=Join-Path (MkD (Join-Path (Join-Path $root ([string]$a.diary)) ([string]$x.d))) ([string]$x.f);$tx=([string]$x.t) -replace "`r?`n","`r`n";$old='';if(Test-Path -LiteralPath $to){$old=[IO.File]::ReadAllText($to)};if($old -ne $tx){[IO.File]::WriteAllText($to,$tx,$u8);$nt++}}
+    PayDrive $root
     Beat
     $have=@{};$PH=Join-Path $root ([string]$a.pics)
     $h2=@{apikey=$SB_KEY;Authorization=('Bearer '+$SB_KEY);'x-agent-key'=$AGENT_KEY}
@@ -223,7 +257,7 @@ function FullNow(){
     $fs=[IO.File]::Create($tmp);$z=New-Object IO.Compression.ZipArchive($fs,[IO.Compression.ZipArchiveMode]::Create,$false,[Text.Encoding]::UTF8)
     try{
       ZipAdd $z ([string]$c.data) $data
-      try{$pv=[Text.Encoding]::UTF8.GetString((RpcRaw 'agent_pay' 60))|ConvertFrom-Json;foreach($f in @($pv.files)){if($f){ZipAdd $z ([string]$f.n) ([Text.Encoding]::UTF8.GetBytes([string]$f.t))}}}catch{$miss++;Log ('ERR pay files: '+$_.Exception.Message)}
+      try{foreach($f in @(PayCache)){if($f){ZipAdd $z $f.n ([IO.File]::ReadAllBytes($f.p))}}}catch{$miss++;Log ('ERR pay files: '+$_.Exception.Message)}
       foreach($f in @($c.files)){try{$w=Invoke-WebRequest -UseBasicParsing -Uri (([string]$f.u)+'?t='+[DateTime]::Now.Ticks) -TimeoutSec 40;$b=$w.RawContentStream.ToArray();if($b.Length -lt 10){throw 'empty'};ZipAdd $z ([string]$f.n) $b}catch{$miss++};Beat}
     }finally{$z.Dispose();$fs.Close()}
     $to=Join-Path $dir (([string]$c.zip)+(Get-Date).ToString('yyyy-MM-dd')+'.zip')
